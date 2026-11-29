@@ -170,7 +170,7 @@ object AetherProcessManager {
                 val diagnostic = lastOutput.get().trim()
                 error(buildString {
                     append("هسته Aether پیش از آماده‌شدن متوقف شد (exit=$exitCode).")
-                    if (diagnostic.isNotEmpty()) append("\\nخروجی هسته:\\n$diagnostic")
+                    if (diagnostic.isNotEmpty()) append("\nخروجی هسته:\n$diagnostic")
                 })
             }
             if (process !== started) error("راه‌اندازی Aether به درخواست قطع اتصال لغو شد.")
