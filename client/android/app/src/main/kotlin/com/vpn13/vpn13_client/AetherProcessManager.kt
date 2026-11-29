@@ -298,10 +298,10 @@ object AetherProcessManager {
             input.readUnsignedShort()
 
             output.write(
-                ("GET /generate_204 HTTP/1.1\\r\\n" +
-                    "Host: www.gstatic.com\\r\\n" +
-                    "Connection: close\\r\\n" +
-                    "User-Agent: VPN13-Ping\\r\\n\\r\\n").toByteArray(Charsets.US_ASCII)
+                ("GET /generate_204 HTTP/1.1\r\n" +
+                    "Host: www.gstatic.com\r\n" +
+                    "Connection: close\r\n" +
+                    "User-Agent: VPN13-Ping\r\n\r\n").toByteArray(Charsets.US_ASCII)
             )
             output.flush()
 
@@ -310,7 +310,7 @@ object AetherProcessManager {
                 val next = input.read()
                 if (next < 0) break
                 statusLine.append(next.toChar())
-                if (statusLine.endsWith("\\r\\n")) break
+                if (statusLine.endsWith("\r\n")) break
             }
             val status = statusLine.toString().trim()
             check(status.contains(" 204 ") || status.contains(" 200 ")) {
