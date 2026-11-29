@@ -30,7 +30,12 @@ object AetherProcessManager {
     @Volatile private var process: Process? = null
 
     @Synchronized
-    fun start(context: Context, source: String, onOutput: (String) -> Unit = {}) {
+    fun start(
+        context: Context,
+        source: String,
+        onOutput: (String) -> Unit = {},
+        onExit: (Int) -> Unit = {},
+    ) {
         stop()
         val uri = Uri.parse(source)
         require(uri.scheme.equals("aether", ignoreCase = true)) { "لینک Aether معتبر نیست." }
@@ -140,6 +145,12 @@ object AetherProcessManager {
                 }
             } catch (error: Exception) {
                 Log.w(TAG, "Aether output stream closed", error)
+            } finally {
+                val exitCode = try { started.waitFor() } catch (_: InterruptedException) { -1 }
+                if (process === started) {
+                    process = null
+                    onExit(exitCode)
+                }
             }
         }
 
