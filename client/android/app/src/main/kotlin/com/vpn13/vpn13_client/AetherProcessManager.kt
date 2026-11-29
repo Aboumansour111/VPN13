@@ -141,7 +141,7 @@ object AetherProcessManager {
             try {
                 started.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { line ->
-                        lastOutput.set((lastOutput.get() + "\\n" + line).takeLast(1800))
+                        lastOutput.set((lastOutput.get() + "\n" + line).takeLast(1800))
                         Log.i(TAG, line)
                         if (line.contains("psiphon is ready", ignoreCase = true)) psiphonReady.set(true)
                         onOutput(line)
