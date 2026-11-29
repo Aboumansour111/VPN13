@@ -476,11 +476,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final xrayConfig = EngineRouter.toXrayConfiguration(server.config, remoteDns: dnsAddress);
       await NativeXray.requestNotificationPermission();
       if (_cancelConnectRequested || !mounted) return;
-      if (!await NativeXray.requestPermission()) {
+      final permissionGranted = await NativeXray.requestPermission();
+      if (_cancelConnectRequested || !mounted) return;
+      if (!permissionGranted) {
         throw Exception('مجوز VPN صادر نشد.');
       }
-
-      if (_cancelConnectRequested || !mounted) return;
 
       // Aether exposes its SOCKS listener only after the native process starts;
       // probing it before startup would always fail.
@@ -524,7 +524,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> disconnect() async {
-    final cancellingConnection = _checkingHandshake || status == _VpnStatus.connecting;
+    final cancellingConnection = _checkingHandshake || status == _VpnStatus.connecting || (busy && status == _VpnStatus.disconnected);
     if (busy && !cancellingConnection) return;
     if (cancellingConnection) _cancelConnectRequested = true;
     setState(() {
@@ -1137,7 +1137,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _connectionPanel() {
     final active = connected;
-    final canCancel = _checkingHandshake || status == _VpnStatus.connecting;
+    final canCancel = _checkingHandshake || status == _VpnStatus.connecting || (busy && status == _VpnStatus.disconnected);
     final waiting = status == _VpnStatus.disconnecting || (busy && !canCancel);
     final accent = active ? _tone(Color(0xFF32B68A)) : _tone(Color(0xFF20A39A));
     final statusLabel = active
