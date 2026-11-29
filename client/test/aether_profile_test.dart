@@ -1,6 +1,6 @@
-import 'package:flutter_test/flutter_test.dart';
 import 'dart:convert';
 
+import 'package:flutter_test/flutter_test.dart';
 import 'package:vpn13_client/services/aether_profile.dart';
 import 'package:vpn13_client/services/engine_router.dart';
 
@@ -30,8 +30,14 @@ void main() {
 
     final inbounds = (config['inbounds'] as List).cast<Map<String, dynamic>>();
     final outbounds = (config['outbounds'] as List).cast<Map<String, dynamic>>();
-    final upstream = inbounds.firstWhere((item) => item['tag'] == 'aether-upstream');\n    expect(upstream['settings']['udp'], isTrue);
-    expect(outbounds.any((item) => item['tag'] == 'aether-out' && item['protocol'] == 'socks'), isTrue);
+    final upstream =
+        inbounds.firstWhere((item) => item['tag'] == 'aether-upstream');
+    expect(upstream['settings']['udp'], isTrue);
+    expect(
+      outbounds.any((item) =>
+          item['tag'] == 'aether-out' && item['protocol'] == 'socks'),
+      isTrue,
+    );
     expect(config['routing'], isA<Map<String, dynamic>>());
   });
 
@@ -42,7 +48,18 @@ void main() {
     );
   });
 
-  test('accepts native Aether scan modes and rejects unsupported modes', () {\n    expect(AetherProfile.parse('aether://example.com:443?scan=verified').scan, 'verified');\n    expect(() => AetherProfile.parse('aether://example.com:443?scan=stealth'), throwsFormatException);\n  });\n\n  test('rejects unsupported transport values', () {
+  test('accepts native Aether scan modes and rejects unsupported modes', () {
+    expect(
+      AetherProfile.parse('aether://example.com:443?scan=verified').scan,
+      'verified',
+    );
+    expect(
+      () => AetherProfile.parse('aether://example.com:443?scan=stealth'),
+      throwsFormatException,
+    );
+  });
+
+  test('rejects unsupported transport values', () {
     expect(
       () => AetherProfile.parse(
         'aether://example.com:443?protocol=masque&transport=quicx',
