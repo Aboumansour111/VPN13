@@ -52,6 +52,16 @@ class NativeXray {
     return result ?? const {'state': 'unknown', 'message': ''};
   }
 
+  static Future<int> measureAetherPing(String aetherLink) async {
+    final result = await _methods.invokeMethod<int>('measureAetherPing', {
+      'aetherLink': aetherLink,
+    });
+    if (result == null || result < 0) {
+      throw Exception('پاسخی از تونل Aether دریافت نشد.');
+    }
+    return result;
+  }
+
   static Future<int> measureOutboundDelay(String config) async {
     final result = await _methods.invokeMethod<int>('measureOutboundDelay', {
       'config': config,
