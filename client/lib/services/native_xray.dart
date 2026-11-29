@@ -32,12 +32,14 @@ class NativeXray {
     required String profileName,
     String dnsAddress = '1.1.1.1',
     List<String> excludedApps = const [],
+    String? aetherLink,
   }) async {
     await _methods.invokeMethod<bool>('connect', {
       'config': config,
       'profileName': profileName,
       'dnsAddress': dnsAddress,
       'excludedApps': excludedApps,
+      if (aetherLink != null) 'aetherLink': aetherLink,
     });
   }
 
