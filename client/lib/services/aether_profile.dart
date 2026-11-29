@@ -38,14 +38,12 @@ class AetherProfile {
   static const _protocols = <String>{
     'masque',
     'wireguard',
-    'gool',
-    'wg-over-masque',
-    'mim',
+    'wg',
   };
-  static const _scans = <String>{'balanced', 'fast', 'precise', 'ultra'};
-  static const _ipVersions = <String>{'both', 'ipv4', 'ipv6'};
+  static const _scans = <String>{'turbo', 'balanced', 'thorough', 'verified', 'ironclad', 'stealth'};
+  static const _ipVersions = <String>{'both', 'v4', 'v6'};
   static const _transports = <String>{'auto', 'h2', 'h3'};
-  static const _psiphonModes = <String>{'auto', 'direct', 'fronted'};
+  static const _psiphonModes = <String>{'auto', 'cdn', 'direct'};
 
   factory AetherProfile.parse(String input) {
     final source = input.trim();
