@@ -7,6 +7,7 @@ import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
@@ -123,11 +124,13 @@ object AetherProcessManager {
 
         val started = builder.start()
         process = started
+        val psiphonReady = AtomicBoolean(psiphon != "chain")
         thread(name = "vpn13-aether-output", isDaemon = true) {
             try {
                 started.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { line ->
                         Log.i(TAG, line)
+                        if (line.contains("psiphon is ready", ignoreCase = true)) psiphonReady.set(true)
                         onOutput(line)
                     }
                 }
@@ -152,7 +155,7 @@ object AetherProcessManager {
             } catch (_: Exception) {
                 false
             }
-            if (ready) return
+            if (ready && psiphonReady.get()) return
             Thread.sleep(400)
         }
         stop()
