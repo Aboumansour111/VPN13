@@ -97,6 +97,13 @@ jobs:
         working-directory: client
         run: flutter pub get
 
+      - name: Generate Android launcher icons
+        working-directory: client
+        run: |
+          dart run flutter_launcher_icons
+          test -f android/app/src/main/res/mipmap-hdpi/ic_launcher.png
+          test -f android/app/src/main/res/mipmap-mdpi/ic_launcher.png
+
       - name: Analyze Dart
         working-directory: client
         run: flutter analyze
