@@ -122,7 +122,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                     },
                     onExit = { exitCode ->
                         mainHandler.post {
-                            if (currentState == "connected") {
+                            if (currentState == "connecting" || currentState == "connected") {
                                 publish("error", "هسته Aether متوقف شد (کد $exitCode)")
                                 worker.execute {
                                     stopCoreAndTunnel()
