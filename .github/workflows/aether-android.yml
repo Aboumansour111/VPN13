@@ -1,0 +1,103 @@
+name: Aether Android ARM64 build
+
+on:
+  push:
+    branches:
+      - feature/aether-core-port
+  pull_request:
+    branches:
+      - feature/aether-core-port
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aether-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.x"
+
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build pkg-config libssl-dev python3
+
+      - name: Build Aether and Psiphon ARM64 executables
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          git clone --depth 1 --branch my-releases --recurse-submodules https://github.com/patterniha/PattNG.git "$RUNNER_TEMP/PattNG"
+          cd "$RUNNER_TEMP/PattNG"
+          sed -i 's/^ABIS=.*/ABIS="arm64-v8a"/' compile-aether.sh
+          sed -i 's/^ABIS=.*/ABIS="arm64-v8a"/' compile-psiphon.sh
+          bash compile-aether.sh
+          bash compile-psiphon.sh
+          bash fetch-psiphon-servers.sh
+          mkdir -p "$GITHUB_WORKSPACE/client/android/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$GITHUB_WORKSPACE/client/android/app/src/main/assets"
+          install -m 755 libs-aether/arm64-v8a/libaether.so "$GITHUB_WORKSPACE/client/android/app/src/main/jniLibs/arm64-v8a/libaether.so"
+          install -m 755 libs-psiphon/arm64-v8a/libpsiphon-tunnel-core.so "$GITHUB_WORKSPACE/client/android/app/src/main/jniLibs/arm64-v8a/libpsiphon-tunnel-core.so"
+          install -m 644 V2rayNG/app/src/main/assets/psiphon_servers.dat "$GITHUB_WORKSPACE/client/android/app/src/main/assets/psiphon_servers.dat"
+
+      - name: Download and verify AndroidLibXrayLite
+        shell: bash
+        run: |
+          mkdir -p client/android/app/libs
+          curl --fail --location --retry 3 \
+            "https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.10.31/libv2ray.aar" \
+            --output client/android/app/libs/libv2ray.aar
+          echo "2efdf731b1ed624eb1cb0d5a4d0aa95c0672e89f9702226d1ba2dc90308630b6  client/android/app/libs/libv2ray.aar" | sha256sum --check -
+
+      - name: Resolve Flutter dependencies
+        working-directory: client
+        run: flutter pub get
+
+      - name: Analyze Dart
+        working-directory: client
+        run: flutter analyze
+
+      - name: Run tests
+        working-directory: client
+        run: flutter test
+
+      - name: Build ARM64 APK
+        working-directory: client
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VPN13-Aether-arm64
+          path: client/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
