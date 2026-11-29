@@ -217,7 +217,8 @@ object AetherProcessManager {
         false
     }
 
-    @Synchronized\n    fun stop() {
+    @Synchronized
+    fun stop() {
         val current = process ?: return
         process = null
         try {
@@ -251,7 +252,8 @@ object AetherProcessManager {
      * If Aether is already serving the active VPN session, reuse it. Otherwise
      * launch a temporary direct-dial instance, probe it, and always stop it.
      */
-    @Synchronized\n    fun measurePing(context: Context, source: String): Int {
+    @Synchronized
+    fun measurePing(context: Context, source: String): Int {
         if (!isRunning()) {
             start(context, source, pingOnly = true)
             try {
