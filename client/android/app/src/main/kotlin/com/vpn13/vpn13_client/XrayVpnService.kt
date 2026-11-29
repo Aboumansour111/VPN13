@@ -69,17 +69,18 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 startForeground(NOTIFICATION_ID, buildNotification())
                 val dnsAddress = intent.getStringExtra(EXTRA_DNS)?.takeIf { it.isNotBlank() } ?: "1.1.1.1"
                 val excludedApps = intent.getStringArrayListExtra(EXTRA_EXCLUDED_APPS) ?: arrayListOf()
-                worker.execute { startTunnel(config, dnsAddress, excludedApps) }
+                val aetherLink = intent.getStringExtra(EXTRA_AETHER_LINK)
+                worker.execute { startTunnel(config, dnsAddress, excludedApps, aetherLink) }
                 return START_NOT_STICKY
             }
             else -> return START_NOT_STICKY
         }
     }
 
-    private fun startTunnel(config: String, dnsAddress: String, excludedApps: List<String>) {
+    private fun startTunnel(config: String, dnsAddress: String, excludedApps: List<String>, aetherLink: String?) {
         try {
             stopCoreAndTunnel()
-            publish("connecting", "در حال راه‌اندازی هسته Xray")
+            publish("connecting", if (aetherLink.isNullOrBlank()) "در حال راه‌اندازی هسته Xray" else "در حال راه‌اندازی هسته‌های Xray و Aether")
             val builder = Builder()
                 .setSession(profileName)
                 .setMtu(1500)
@@ -108,8 +109,16 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             if (!core.isRunning) {
                 throw IllegalStateException("Xray core did not enter running state")
             }
+            if (!aetherLink.isNullOrBlank()) {
+                publish("connecting", "در حال اتصال هسته Aether و زنجیره Psiphon")
+                AetherProcessManager.start(applicationContext, aetherLink) { line ->
+                    if (line.contains("ERROR", ignoreCase = true)) {
+                        android.util.Log.w("VPN13-Aether", line)
+                    }
+                }
+            }
             startStatsPolling(core)
-            publish("connected", "هسته Xray فعال شد")
+            publish("connected", if (aetherLink.isNullOrBlank()) "هسته Xray فعال شد" else "هسته‌های Xray و Aether فعال شدند")
         } catch (error: Exception) {
             publish("error", error.message ?: error.javaClass.simpleName)
             stopCoreAndTunnel()
@@ -118,6 +127,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
     }
 
     private fun stopCoreAndTunnel() {
+        AetherProcessManager.stop()
         stopStatsPolling()
         try {
             controller?.let { core ->
@@ -362,6 +372,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             instance?.updateUiVisibility(foreground)
         }
         const val EXTRA_CONFIG = "xray_config"
+        const val EXTRA_AETHER_LINK = "aether_link"
         const val EXTRA_PROFILE_NAME = "profile_name"
         const val EXTRA_DNS = "dns_address"
         const val EXTRA_EXCLUDED_APPS = "excluded_apps"
