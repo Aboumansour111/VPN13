@@ -331,7 +331,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       elapsed = Duration.zero;
       connectionError = null;
       timer?.cancel();
-      _startConnectionPingMonitor();
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         timer = Timer.periodic(const Duration(seconds: 1), (_) {
           if (mounted && connectedAt != null) setState(() => elapsed = DateTime.now().difference(connectedAt!));
@@ -345,6 +344,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       elapsed = Duration.zero;
     }
     if (mounted) setState(() => status = value);
+    if (value == _VpnStatus.connected && connectedAt != null) {
+      _startConnectionPingMonitor();
+    }
   }
 
   @override
