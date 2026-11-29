@@ -43,6 +43,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 return START_NOT_STICKY
             }
             ACTION_STOP -> {
+                AetherProcessManager.cancelStart()
                 publish("disconnecting", "در حال قطع اتصال")
                 worker.execute {
                     stopCoreAndTunnel()
