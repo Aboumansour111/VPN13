@@ -2,6 +2,7 @@ package com.vpn13.vpn13_client
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import java.io.File
 import java.net.InetSocketAddress
@@ -37,6 +38,7 @@ object AetherProcessManager {
         onExit: (Int) -> Unit = {},
     ) {
         stop()
+        require(Build.VERSION.SDK_INT >= 29) { "هسته Aether به اندروید ۱۰ یا بالاتر نیاز دارد." }
         val uri = Uri.parse(source)
         require(uri.scheme.equals("aether", ignoreCase = true)) { "لینک Aether معتبر نیست." }
         val host = uri.host?.takeIf { it.isNotBlank() } ?: error("آدرس سرور Aether مشخص نیست.")
