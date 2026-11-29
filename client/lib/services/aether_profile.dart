@@ -32,6 +32,9 @@ class AetherProfile {
   final String? region;
   final Map<String, String> options;
 
+  /// Local SOCKS listener used by the VPN13 Xray-to-Aether bridge.
+  int get socksPort => 1819;
+
   static const _protocols = <String>{
     'masque',
     'wireguard',
