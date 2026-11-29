@@ -230,6 +230,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final Set<int> _pingTesting = {};
   bool _testingAll = false;
   bool _checkingHandshake = false;
+  bool _cancelConnectRequested = false;
   int? _connectionPingMs;
 
   bool get connected => status == _VpnStatus.connected;
@@ -464,6 +465,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final server = selected;
     if (server == null || busy) return;
     final isAether = server.config.trimLeft().toLowerCase().startsWith('aether://');
+    _cancelConnectRequested = false;
     setState(() {
       busy = true;
       _checkingHandshake = true;
@@ -473,9 +475,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     try {
       final xrayConfig = EngineRouter.toXrayConfiguration(server.config, remoteDns: dnsAddress);
       await NativeXray.requestNotificationPermission();
+      if (_cancelConnectRequested || !mounted) return;
       if (!await NativeXray.requestPermission()) {
         throw Exception('مجوز VPN صادر نشد.');
       }
+
+      if (_cancelConnectRequested || !mounted) return;
 
       // Aether exposes its SOCKS listener only after the native process starts;
       // probing it before startup would always fail.
@@ -485,10 +490,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (delay < 0) {
           throw Exception('سرور به درخواست آزمایشی پاسخ نداد.');
         }
-        if (!mounted) return;
+        if (!mounted || _cancelConnectRequested) return;
         setState(() => _connectionPingMs = delay);
       }
-      if (!mounted) return;
+      if (!mounted || _cancelConnectRequested) return;
       setState(() => _checkingHandshake = false);
 
       await NativeXray.connect(
@@ -519,10 +524,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> disconnect() async {
-    if (busy) return;
+    final cancellingConnection = _checkingHandshake || status == _VpnStatus.connecting;
+    if (busy && !cancellingConnection) return;
+    if (cancellingConnection) _cancelConnectRequested = true;
     setState(() {
       busy = true;
       _connectionPingMs = null;
+      _checkingHandshake = false;
     });
     try {
       await NativeXray.disconnect();
@@ -534,14 +542,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> selectServer(ServerItem server) async {
-    if (status != _VpnStatus.disconnected || busy || server.id == selectedId) return;
+    final wasConnected = connected;
+    if (busy || status == _VpnStatus.connecting || status == _VpnStatus.disconnecting || server.id == selectedId) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('selectedServer', server.id);
     if (mounted) {
       setState(() {
         selectedId = server.id;
         connectionError = null;
+        _connectionPingMs = null;
       });
+      if (wasConnected) await connect();
     }
   }
 
@@ -704,7 +715,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(17),
-              onTap: status == _VpnStatus.disconnected && !busy ? () => selectServer(server) : null,
+              onTap: !busy && status != _VpnStatus.connecting && status != _VpnStatus.disconnecting ? () => selectServer(server) : null,
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 13, vertical: 13),
                 child: Row(children: [
@@ -1126,7 +1137,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _connectionPanel() {
     final active = connected;
-    final waiting = busy || status == _VpnStatus.connecting || status == _VpnStatus.disconnecting;
+    final canCancel = _checkingHandshake || status == _VpnStatus.connecting;
+    final waiting = status == _VpnStatus.disconnecting || (busy && !canCancel);
     final accent = active ? _tone(Color(0xFF32B68A)) : _tone(Color(0xFF20A39A));
     final statusLabel = active
         ? 'اتصال برقرار است'
@@ -1164,7 +1176,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _ConnectionPulse(
           active: active,
           child: GestureDetector(
-            onTap: waiting || selected == null ? null : (active ? disconnect : connect),
+            onTap: waiting || selected == null ? null : (active || canCancel ? disconnect : connect),
             child: SizedBox(
               width: 190,
               height: 190,
