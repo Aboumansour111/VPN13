@@ -82,6 +82,23 @@ class MainActivity : FlutterActivity() {
                             result.error("SERVICE_STOP_FAILED", error.message, null)
                         }
                     }
+                    "measureAetherPing" -> {
+                        val link = call.argument<String>("aetherLink")
+                        if (link.isNullOrBlank()) {
+                            result.error("INVALID_PROFILE", "Aether link is empty", null)
+                        } else {
+                            pingExecutor.execute {
+                                try {
+                                    val delay = AetherProcessManager.measurePing(applicationContext, link)
+                                    mainHandler.post { result.success(delay) }
+                                } catch (error: Exception) {
+                                    mainHandler.post {
+                                        result.error("AETHER_PING_FAILED", error.message ?: "Aether ping failed", null)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     "measureOutboundDelay" -> {
                         val config = call.argument<String>("config")
                         val url = call.argument<String>("url") ?: "https://www.google.com/generate_204"
