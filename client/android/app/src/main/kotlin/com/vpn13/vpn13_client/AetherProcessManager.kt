@@ -1,0 +1,168 @@
+package com.vpn13.vpn13_client
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * Owns the Aether command-line engine used by aether:// profiles.
+ *
+ * Xray remains the device TUN owner. Aether exposes a local SOCKS listener;
+ * Xray routes application traffic to that listener. Aether's own upstream is
+ * routed back through a dedicated Xray SOCKS inbound whose route is DIRECT,
+ * preventing the Aether process from recursively entering its own tunnel.
+ */
+object AetherProcessManager {
+    private const val TAG = "VPN13-Aether"
+    private const val CORE_BINARY = "libaether.so"
+    private const val PSIPHON_BINARY = "libpsiphon-tunnel-core.so"
+    const val SOCKS_PORT = 1819
+    const val UPSTREAM_PORT = 10808
+    private const val CORE_PORT = 1820
+    private const val START_TIMEOUT_MS = 180_000L
+
+    @Volatile private var process: Process? = null
+
+    @Synchronized
+    fun start(context: Context, source: String, onOutput: (String) -> Unit = {}) {
+        stop()
+        val uri = Uri.parse(source)
+        require(uri.scheme.equals("aether", ignoreCase = true)) { "لینک Aether معتبر نیست." }
+        val host = uri.host?.takeIf { it.isNotBlank() } ?: error("آدرس سرور Aether مشخص نیست.")
+        val port = uri.port.takeIf { it in 1..65535 } ?: error("پورت سرور Aether معتبر نیست.")
+
+        val query = uri.queryParameterNames.associateWith { uri.getQueryParameter(it).orEmpty() }
+        fun option(name: String, default: String) = query[name]?.takeIf { it.isNotBlank() } ?: default
+        val protocol = option("protocol", "masque")
+        val scan = option("scan", "balanced")
+        val ip = option("ip", "both")
+        val transport = option("transport", "auto")
+        val psiphon = option("psiphon", "off")
+        val psiphonMode = option("psiphon_mode", "auto")
+        val region = query["region"]?.takeIf { it.isNotBlank() }
+
+        require(protocol in setOf("masque", "wireguard", "gool", "wg-over-masque", "mim")) {
+            "پروتکل Aether پشتیبانی نمی‌شود: $protocol"
+        }
+        require(scan in setOf("balanced", "fast", "precise", "ultra")) { "حالت اسکن Aether معتبر نیست." }
+        require(ip in setOf("both", "ipv4", "ipv6")) { "نسخه IP در لینک Aether معتبر نیست." }
+        require(transport in setOf("auto", "h2", "h3")) { "انتقال Aether معتبر نیست." }
+        require(psiphon in setOf("off", "chain", "reverse", "only")) { "حالت Psiphon معتبر نیست." }
+        require(psiphonMode in setOf("auto", "direct", "fronted")) { "روش Psiphon معتبر نیست." }
+
+        val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+        val core = File(nativeDir, CORE_BINARY)
+        require(core.isFile && core.canExecute()) {
+            "فایل هسته Aether در APK موجود نیست؛ بسته باینری ARM64 باید ساخته شود."
+        }
+        val psiphonBinary = File(nativeDir, PSIPHON_BINARY)
+        if (psiphon != "off") {
+            require(psiphonBinary.isFile && psiphonBinary.canExecute()) {
+                "فایل اجرایی Psiphon در APK موجود نیست."
+            }
+        }
+
+        val workDir = File(context.filesDir, "aether").apply { mkdirs() }
+        val psiphonDir = File(workDir, "psiphon").apply { mkdirs() }
+        val peerHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
+        val ownPort = if (psiphon == "chain") CORE_PORT else SOCKS_PORT
+        val args = mutableListOf(
+            "--bind", "127.0.0.1:$ownPort",
+            "--protocol", protocol,
+            "--scan", scan,
+            "--ip", ip,
+            "--peer", "$peerHost:$port",
+            "--quick-reconnect",
+            "--upstream", "socks5://127.0.0.1:$UPSTREAM_PORT",
+            "--log-level", "info",
+        )
+        if (protocol.contains("masque") && transport == "h2") args += "--h2"
+        if (psiphon == "chain") {
+            args += listOf("--psiphon", "--psiphon-bind", "127.0.0.1:$SOCKS_PORT")
+            args += listOf("--psiphon-mode", psiphonMode)
+            region?.let { args += listOf("--psiphon-region", it) }
+        } else if (psiphon == "reverse") {
+            args += listOf("--psiphon-reverse", "--psiphon-mode", psiphonMode)
+            region?.let { args += listOf("--psiphon-region", it) }
+        } else if (psiphon == "only") {
+            args += listOf("--psiphon-only", "--psiphon-mode", psiphonMode)
+            region?.let { args += listOf("--psiphon-region", it) }
+        }
+
+        val builder = ProcessBuilder(listOf(core.absolutePath) + args)
+            .directory(workDir)
+            .redirectErrorStream(true)
+        builder.environment().apply {
+            put("HOME", workDir.absolutePath)
+            put("TMPDIR", context.cacheDir.absolutePath)
+            put("AETHER_CONFIG", File(workDir, "aether.toml").absolutePath)
+            put("AETHER_MASQUE_CONFIG", File(workDir, "aether-masque.toml").absolutePath)
+            put("AETHER_WG_CONFIG", File(workDir, "aether-wg.toml").absolutePath)
+            put("AETHER_PSIPHON_DIR", psiphonDir.absolutePath)
+            if (psiphon != "off") put("AETHER_PSIPHON_BIN", psiphonBinary.absolutePath)
+            val certDirs = listOf("/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts")
+                .filter { File(it).isDirectory }
+            if (certDirs.isNotEmpty()) put("SSL_CERT_DIR", certDirs.joinToString(":"))
+        }
+
+        val started = builder.start()
+        process = started
+        thread(name = "vpn13-aether-output", isDaemon = true) {
+            try {
+                started.inputStream.bufferedReader().useLines { lines ->
+                    lines.forEach { line ->
+                        Log.i(TAG, line)
+                        onOutput(line)
+                    }
+                }
+            } catch (error: Exception) {
+                Log.w(TAG, "Aether output stream closed", error)
+            }
+        }
+
+        val listenerPort = if (psiphon == "chain") SOCKS_PORT else SOCKS_PORT
+        val deadline = System.currentTimeMillis() + START_TIMEOUT_MS
+        while (System.currentTimeMillis() < deadline) {
+            if (process !== started) error("راه‌اندازی Aether لغو شد.")
+            if (!started.isAlive) {
+                process = null
+                error("هسته Aether پیش از آماده‌شدن متوقف شد (exit=${started.exitValue()}).")
+            }
+            val ready = try {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", listenerPort), 400)
+                    true
+                }
+            } catch (_: Exception) {
+                false
+            }
+            if (ready) return
+            Thread.sleep(400)
+        }
+        stop()
+        error("مهلت آماده‌شدن تونل Aether تمام شد.")
+    }
+
+    @Synchronized
+    fun stop() {
+        val current = process ?: return
+        process = null
+        try {
+            current.destroy()
+            if (!current.waitFor(3, TimeUnit.SECONDS)) {
+                current.destroyForcibly()
+                current.waitFor(2, TimeUnit.SECONDS)
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not stop Aether cleanly", error)
+            try { current.destroyForcibly() } catch (_: Exception) {}
+        }
+    }
+
+    fun isRunning(): Boolean = process?.isAlive == true
+}
