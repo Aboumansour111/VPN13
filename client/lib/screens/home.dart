@@ -409,29 +409,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       connectionError = null;
     });
     try {
+      final isAether = server.config.trimLeft().toLowerCase().startsWith('aether://');
       final xrayConfig = EngineRouter.toXrayConfiguration(server.config, remoteDns: dnsAddress);
       await NativeXray.requestNotificationPermission();
       if (!await NativeXray.requestPermission()) {
         throw Exception('مجوز VPN صادر نشد.');
       }
 
-      // Verify a real request through this server before starting the VPN UI state.
-      final delay = await NativeXray.measureOutboundDelay(xrayConfig)
-          .timeout(const Duration(seconds: 20));
-      if (delay < 0) {
-        throw Exception('سرور به درخواست آزمایشی پاسخ نداد.');
+      // Xray's preflight probe cannot reach an Aether SOCKS listener before
+      // the Aether process has started. Aether readiness is checked natively.
+      if (!isAether) {
+        final delay = await NativeXray.measureOutboundDelay(xrayConfig)
+            .timeout(const Duration(seconds: 20));
+        if (delay < 0) {
+          throw Exception('سرور به درخواست آزمایشی پاسخ نداد.');
+        }
+        if (!mounted) return;
+        setState(() => _connectionPingMs = delay);
       }
       if (!mounted) return;
-      setState(() {
-        _connectionPingMs = delay;
-        _checkingHandshake = false;
-      });
+      setState(() => _checkingHandshake = false);
 
       await NativeXray.connect(
         config: xrayConfig,
         profileName: server.name,
         dnsAddress: dnsAddress,
         excludedApps: excludedApps.toList(),
+        aetherLink: isAether ? server.config : null,
       );
     } catch (e) {
       if (mounted) {
@@ -737,6 +741,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _runPingTest(ServerItem server) async {
     if (!mounted) return;
+    if (server.config.trimLeft().toLowerCase().startsWith('aether://')) return;
     setState(() => _pingTesting.add(server.id));
     try {
       final config = EngineRouter.toXrayConfiguration(
