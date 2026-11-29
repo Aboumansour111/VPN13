@@ -28,10 +28,17 @@ android {
         }
     }
 
-    // The bundled libv2ray.aar contains native libraries for several ABIs.
-    // Keep only ARM64 in the final APK; this does not remove ARM64 runtime code.
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDirs("src/main/jniLibs")
+        }
+    }
+
+    // Native engine executables are packaged as JNI libraries so Android extracts
+    // them into nativeLibraryDir, where ProcessBuilder can execute them.
     packaging {
         jniLibs {
+            useLegacyPackaging = true
             excludes += setOf(
                 "lib/armeabi-v7a/**",
                 "lib/x86/**",
