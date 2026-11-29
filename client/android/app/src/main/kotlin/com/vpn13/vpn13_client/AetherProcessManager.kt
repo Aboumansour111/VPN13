@@ -30,6 +30,7 @@ object AetherProcessManager {
 
     @Volatile private var process: Process? = null
 
+    @Synchronized
     fun start(
         context: Context,
         source: String,
@@ -87,7 +88,7 @@ object AetherProcessManager {
         }
 
         val workDir = File(context.filesDir, "aether").apply { mkdirs() }
-        val psiphonDir = File(workDir, "psiphon").apply { mkdirs() }
+        // Each Aether process gets an isolated Psiphon datastore. Reusing one DB while an\n        // older process is shutting down can leave SQLite locked during network/profile switches.\n        val psiphonDir = File(workDir, "psiphon-session-${System.currentTimeMillis()}-${Thread.currentThread().id}").apply { mkdirs() }
         val psiphonConfig = File(workDir, "psiphon-overlay.json").apply {
             writeText("""{"DNSResolverAlternateServers":["1.1.1.1","1.0.0.1","8.8.8.8","8.8.4.4"]}""")
         }
@@ -214,7 +215,7 @@ object AetherProcessManager {
         false
     }
 
-    fun stop() {
+    @Synchronized\n    fun stop() {
         val current = process ?: return
         process = null
         try {
@@ -248,7 +249,7 @@ object AetherProcessManager {
      * If Aether is already serving the active VPN session, reuse it. Otherwise
      * launch a temporary direct-dial instance, probe it, and always stop it.
      */
-    fun measurePing(context: Context, source: String): Int {
+    @Synchronized\n    fun measurePing(context: Context, source: String): Int {
         if (!isRunning()) {
             start(context, source, pingOnly = true)
             try {
