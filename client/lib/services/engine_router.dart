@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:xray_profile_parser/xray_profile_parser.dart';
 
+import 'aether_profile.dart';
+
 /// Converts supported profile inputs into a validated Xray-core configuration.
 class EngineRouter {
   const EngineRouter._();
@@ -10,6 +12,9 @@ class EngineRouter {
   /// Traffic counters are enabled for the native AndroidLibXrayLite controller.
   static String toXrayConfiguration(String source, {String remoteDns = '1.1.1.1'}) {
     final value = source.trim();
+    if (value.toLowerCase().startsWith('aether://')) {
+      return _aetherConfiguration(AetherProfile.parse(value), remoteDns: remoteDns);
+    }
     if (RegExp(r'^(vless|vmess|trojan|ss|socks|hysteria2|hy2)://', caseSensitive: false)
         .hasMatch(value)) {
       return _enableTrafficStats(XrayProfileParser.parse(value).getFullConfiguration(), remoteDns: remoteDns);
@@ -46,6 +51,59 @@ class EngineRouter {
               );
 
     return _enableTrafficStats(XrayProfileParser.parse(jsonEncode(input)).getFullConfiguration(), remoteDns: remoteDns);
+  }
+
+  /// Routes the Android TUN through Aether's local SOCKS listener. A second
+  /// loopback SOCKS inbound is reserved for Aether's own upstream; that inbound
+  /// is routed DIRECT so the engine cannot recursively tunnel through itself.
+  static String _aetherConfiguration(AetherProfile profile, {required String remoteDns}) {
+    final config = <String, dynamic>{
+      'log': <String, dynamic>{'loglevel': 'warning'},
+      'inbounds': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'tag': 'tun',
+          'port': 0,
+          'protocol': 'tun',
+          'settings': <String, dynamic>{'name': 'VPN13', 'mtu': 1500},
+        },
+        <String, dynamic>{
+          'tag': 'aether-upstream',
+          'listen': '127.0.0.1',
+          'port': 10808,
+          'protocol': 'socks',
+          'settings': <String, dynamic>{'auth': 'noauth', 'udp': false},
+        },
+      ],
+      'outbounds': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'tag': 'aether-out',
+          'protocol': 'socks',
+          'settings': <String, dynamic>{
+            'servers': <Map<String, dynamic>>[
+              <String, dynamic>{'address': '127.0.0.1', 'port': 1819},
+            ],
+          },
+        },
+        <String, dynamic>{'tag': 'direct', 'protocol': 'freedom'},
+        <String, dynamic>{'tag': 'block', 'protocol': 'blackhole'},
+      ],
+      'routing': <String, dynamic>{
+        'domainStrategy': 'AsIs',
+        'rules': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'type': 'field',
+            'inboundTag': <String>['aether-upstream'],
+            'outboundTag': 'direct',
+          },
+          <String, dynamic>{
+            'type': 'field',
+            'inboundTag': <String>['tun'],
+            'outboundTag': 'aether-out',
+          },
+        ],
+      },
+    };
+    return _enableTrafficStats(jsonEncode(config), remoteDns: remoteDns);
   }
 
   static String _xhttpOutboundToXray(Map<String, dynamic> outbound) {
