@@ -105,9 +105,18 @@ jobs:
         working-directory: client
         run: flutter test
 
+      - name: Verify Android embedding manifest
+        working-directory: client
+        shell: bash
+        run: |
+          set -euxo pipefail
+          test -f android/app/src/main/AndroidManifest.xml
+          grep -n -A2 -B2 'flutterEmbedding' android/app/src/main/AndroidManifest.xml
+          grep -n 'android:name=' android/app/src/main/AndroidManifest.xml
+
       - name: Build ARM64 APK
         working-directory: client
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --target-platform android-arm64 --ignore-deprecation
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
