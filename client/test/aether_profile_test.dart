@@ -42,7 +42,7 @@ void main() {
     );
   });
 
-  test('rejects unsupported transport values', () {
+  test('accepts native Aether scan modes and rejects unsupported modes', () {\n    expect(AetherProfile.parse('aether://example.com:443?scan=verified').scan, 'verified');\n    expect(() => AetherProfile.parse('aether://example.com:443?scan=stealth'), throwsFormatException);\n  });\n\n  test('rejects unsupported transport values', () {
     expect(
       () => AetherProfile.parse(
         'aether://example.com:443?protocol=masque&transport=quicx',
