@@ -40,12 +40,22 @@ object AetherProcessManager {
         require(Build.VERSION.SDK_INT >= 29) { "هسته Aether به اندروید ۱۰ یا بالاتر نیاز دارد." }
         val uri = Uri.parse(source)
         require(uri.scheme.equals("aether", ignoreCase = true)) { "لینک Aether معتبر نیست." }
-        val host = uri.host?.takeIf { it.isNotBlank() } ?: error("آدرس سرور Aether مشخص نیست.")
-        val port = uri.port.takeIf { it in 1..65535 } ?: error("پورت سرور Aether معتبر نیست.")
-
         val query = uri.queryParameterNames.associateWith { uri.getQueryParameter(it).orEmpty() }
+        fun endpoint(name: String): Pair<String, Int>? {
+            val value = query[name]?.trim().orEmpty()
+            if (value.isEmpty()) return null
+            val parsed = Uri.parse("tcp://$value")
+            val host = parsed.host?.takeIf { it.isNotBlank() } ?: error("آدرس $name در لینک Aether معتبر نیست.")
+            val port = parsed.port.takeIf { it in 1..65535 } ?: error("پورت $name در لینک Aether معتبر نیست.")
+            return host to port
+        }
+        val requestedProtocol = query["protocol"]?.takeIf { it.isNotBlank() } ?: "masque"
+        val isMim = requestedProtocol == "mim"
+        val outer = if (isMim) endpoint("outer") ?: error("آدرس outer برای MIM مشخص نیست.") else null
+        val inner = if (isMim) endpoint("inner") ?: error("آدرس inner برای MIM مشخص نیست.") else null
+        val host = if (isMim) outer!!.first else uri.host?.takeIf { it.isNotBlank() } ?: error("آدرس سرور Aether مشخص نیست.")
+        val port = if (isMim) outer!!.second else uri.port.takeIf { it in 1..65535 } ?: error("پورت سرور Aether معتبر نیست.")
         fun option(name: String, default: String) = query[name]?.takeIf { it.isNotBlank() } ?: default
-        val requestedProtocol = option("protocol", "masque")
         val protocol = if (requestedProtocol == "wireguard") "wg" else requestedProtocol
         val scan = option("scan", "balanced")
         val ip = option("ip", "both")
@@ -54,7 +64,7 @@ object AetherProcessManager {
         val psiphonMode = option("psiphon_mode", "auto")
         val region = query["region"]?.takeIf { it.isNotBlank() }
 
-        require(protocol in setOf("masque", "wg")) {
+        require(protocol in setOf("masque", "wg", "mim")) {
             "پروتکل Aether پشتیبانی نمی‌شود: $protocol"
         }
         require(scan in setOf("turbo", "balanced", "thorough", "verified", "ironclad")) { "حالت اسکن Aether معتبر نیست: $scan" }
@@ -103,7 +113,13 @@ object AetherProcessManager {
             "--upstream", "socks5://127.0.0.1:$UPSTREAM_PORT",
             "--log-level", "info",
         )
-        if (protocol.contains("masque") && transport == "h2") args += "--h2"
+        if (protocol in setOf("masque", "mim") && transport == "h2") args += "--h2"
+        if (isMim) {
+            args.remove("--peer")
+            args.remove("$peerHost:$port")
+            args += listOf("--mim-outer", "${outer!!.first}:${outer.second}")
+            args += listOf("--mim-inner", "${inner!!.first}:${inner.second}")
+        }
         if (psiphon == "chain") {
             args += listOf("--psiphon", "--psiphon-bind", "127.0.0.1:$SOCKS_PORT")
             args += listOf("--psiphon-mode", psiphonMode, "--psiphon-server-entries", shippedPsiphonList.absolutePath)
