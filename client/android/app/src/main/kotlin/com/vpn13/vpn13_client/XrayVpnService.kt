@@ -111,11 +111,26 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             }
             if (!aetherLink.isNullOrBlank()) {
                 publish("connecting", "در حال اتصال هسته Aether و زنجیره Psiphon")
-                AetherProcessManager.start(applicationContext, aetherLink) { line ->
-                    if (line.contains("ERROR", ignoreCase = true)) {
-                        android.util.Log.w("VPN13-Aether", line)
-                    }
-                }
+                AetherProcessManager.start(
+                    applicationContext,
+                    aetherLink,
+                    onOutput = { line ->
+                        if (line.contains("ERROR", ignoreCase = true)) {
+                            android.util.Log.w("VPN13-Aether", line)
+                        }
+                    },
+                    onExit = { exitCode ->
+                        mainHandler.post {
+                            if (currentState == "connected") {
+                                publish("error", "هسته Aether متوقف شد (کد $exitCode)")
+                                worker.execute {
+                                    stopCoreAndTunnel()
+                                    stopSelf()
+                                }
+                            }
+                        }
+                    },
+                )
             }
             startStatsPolling(core)
             publish("connected", if (aetherLink.isNullOrBlank()) "هسته Xray فعال شد" else "هسته‌های Xray و Aether فعال شدند")
