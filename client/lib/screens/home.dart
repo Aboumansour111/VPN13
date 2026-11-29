@@ -326,7 +326,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _handleStatus(_VpnStatus value) {
-    if (value == _VpnStatus.connected && status != _VpnStatus.connected) {
+    final becameConnected = value == _VpnStatus.connected && status != _VpnStatus.connected;
+    if (becameConnected) {
       connectedAt = DateTime.now();
       elapsed = Duration.zero;
       connectionError = null;
@@ -344,9 +345,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       elapsed = Duration.zero;
     }
     if (mounted) setState(() => status = value);
-    if (value == _VpnStatus.connected && connectedAt != null) {
-      _startConnectionPingMonitor();
-    }
+    if (becameConnected) _startConnectionPingMonitor();
   }
 
   @override
