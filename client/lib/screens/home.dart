@@ -591,9 +591,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     ),
     bottomNavigationBar: NavigationBar(
-      height: 72,
+      height: 76,
+      elevation: 0,
       backgroundColor: _tone(Color(0xFFFFFFFF)),
+      surfaceTintColor: Colors.transparent,
       indicatorColor: _tone(Color(0xFFDDF1EE)),
+      indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       selectedIndex: _activeTab,
       onDestinationSelected: (index) => setState(() => _activeTab = index),
       destinations: [
@@ -683,6 +687,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               color: chosen ? _tone(Color(0xFF164B49)) : _tone(Color(0xFFFFFFFF)),
               borderRadius: BorderRadius.circular(17),
               border: Border.all(color: chosen ? _tone(Color(0xFF43CDB6)) : _tone(Color(0xFFDCE7E8))),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: chosen ? .065 : .025),
+                  blurRadius: chosen ? 16 : 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(17),
@@ -852,7 +863,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _selectedServerCard() => Material(
     color: _tone(Color(0xFFFFFFFF)),
-    borderRadius: BorderRadius.circular(19),
+    elevation: 1,
+    shadowColor: Colors.black.withValues(alpha: .045),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(19),
+      side: BorderSide(color: _tone(Color(0xFFDCE7E8))),
+    ),
+    clipBehavior: Clip.antiAlias,
     child: InkWell(
       borderRadius: BorderRadius.circular(19),
       onTap: () => setState(() => _activeTab = 1),
