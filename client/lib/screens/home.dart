@@ -214,6 +214,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   num downloadTotal = 0;
   Timer? timer;
   Timer? _serversRefreshTimer;
+  Timer? _pingRefreshTimer;
+  bool _connectionPingInFlight = false;
   DateTime? connectedAt;
   Duration elapsed = Duration.zero;
   _VpnStatus status = _VpnStatus.disconnected;
@@ -329,6 +331,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       elapsed = Duration.zero;
       connectionError = null;
       timer?.cancel();
+      _startConnectionPingMonitor();
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         timer = Timer.periodic(const Duration(seconds: 1), (_) {
           if (mounted && connectedAt != null) setState(() => elapsed = DateTime.now().difference(connectedAt!));
@@ -336,6 +339,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
     } else if (value != _VpnStatus.connected) {
       timer?.cancel();
+      _pingRefreshTimer?.cancel();
+      _pingRefreshTimer = null;
       connectedAt = null;
       elapsed = Duration.zero;
     }
@@ -348,6 +353,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     statusSub?.cancel();
     timer?.cancel();
     _serversRefreshTimer?.cancel();
+    _pingRefreshTimer?.cancel();
     super.dispose();
   }
 
@@ -907,17 +913,54 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ]),
   );
 
+  bool _isAetherServer(ServerItem? server) =>
+      server?.config.trimLeft().toLowerCase().startsWith('aether://') ?? false;
+
+  void _startConnectionPingMonitor() {
+    _pingRefreshTimer?.cancel();
+    if (!_isAetherServer(selected)) return;
+    _refreshConnectionPing();
+    _pingRefreshTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _refreshConnectionPing(),
+    );
+  }
+
+  Future<void> _refreshConnectionPing() async {
+    final server = selected;
+    if (!connected || !_isAetherServer(server) || _connectionPingInFlight) return;
+    _connectionPingInFlight = true;
+    try {
+      final delay = await NativeXray.measureAetherPing(server!.config);
+      if (mounted && connected && selectedId == server.id) {
+        setState(() => _connectionPingMs = delay);
+      }
+    } catch (_) {
+      // Keep the last successful value visible; the next scheduled probe retries.
+    } finally {
+      _connectionPingInFlight = false;
+    }
+  }
+
   Future<void> _runPingTest(ServerItem server) async {
-    if (server.config.trimLeft().toLowerCase().startsWith('aether://')) return;
     if (!mounted) return;
     setState(() => _pingTesting.add(server.id));
     try {
-      final config = EngineRouter.toXrayConfiguration(
-        server.config,
-        remoteDns: dnsAddress,
-      );
-      final delay = await NativeXray.measureOutboundDelay(config);
-      if (mounted) setState(() => _pingResults[server.id] = delay);
+      final isAether = _isAetherServer(server);
+      final delay = isAether
+          ? await NativeXray.measureAetherPing(server.config)
+          : await NativeXray.measureOutboundDelay(
+              EngineRouter.toXrayConfiguration(
+                server.config,
+                remoteDns: dnsAddress,
+              ),
+            );
+      if (mounted) {
+        setState(() {
+          _pingResults[server.id] = delay;
+          if (selectedId == server.id && connected) _connectionPingMs = delay;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _pingResults[server.id] = -1);
     } finally {
