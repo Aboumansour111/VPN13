@@ -57,13 +57,32 @@ jobs:
           sed -i 's/^ABIS=.*/ABIS="arm64-v8a"/' compile-aether.sh
           sed -i 's/^ABIS=.*/ABIS="arm64-v8a"/' compile-psiphon.sh
           bash compile-aether.sh
-          bash compile-psiphon.sh
+
+          psiphon_stage="$(mktemp -d)"
+          psiphon_licenses="$PWD/libs-psiphon/licenses"
+          mkdir -p "$psiphon_licenses"
+          bash aether/psiphon-build.sh linux arm64 "$psiphon_stage" "" "$psiphon_licenses"
+          mkdir -p libs-psiphon/arm64-v8a
+          install -m 755 "$psiphon_stage/psiphon-tunnel-core" libs-psiphon/arm64-v8a/libpsiphon-tunnel-core.so
+
+          python3 aether/third-party-notices.py \
+            --target aarch64-linux-android \
+            --features tor \
+            --manifest-path aether/aether/Cargo.toml \
+            --output libs-aether/arm64-v8a/THIRD-PARTY-NOTICES.txt
           bash fetch-psiphon-servers.sh
-          mkdir -p "$GITHUB_WORKSPACE/client/android/app/src/main/jniLibs/arm64-v8a"
-          mkdir -p "$GITHUB_WORKSPACE/client/android/app/src/main/assets"
-          install -m 755 libs-aether/arm64-v8a/libaether.so "$GITHUB_WORKSPACE/client/android/app/src/main/jniLibs/arm64-v8a/libaether.so"
-          install -m 755 libs-psiphon/arm64-v8a/libpsiphon-tunnel-core.so "$GITHUB_WORKSPACE/client/android/app/src/main/jniLibs/arm64-v8a/libpsiphon-tunnel-core.so"
-          install -m 644 V2rayNG/app/src/main/assets/psiphon_servers.dat "$GITHUB_WORKSPACE/client/android/app/src/main/assets/psiphon_servers.dat"
+
+          app_assets="$GITHUB_WORKSPACE/client/android/app/src/main/assets"
+          app_jni="$GITHUB_WORKSPACE/client/android/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$app_jni" "$app_assets/third-party-licenses/psiphon"
+          install -m 755 libs-aether/arm64-v8a/libaether.so "$app_jni/libaether.so"
+          install -m 755 libs-psiphon/arm64-v8a/libpsiphon-tunnel-core.so "$app_jni/libpsiphon-tunnel-core.so"
+          install -m 644 V2rayNG/app/src/main/assets/psiphon_servers.dat "$app_assets/psiphon_servers.dat"
+          install -m 644 aether/LICENSE "$app_assets/AETHER-LICENSE.txt"
+          install -m 644 libs-aether/arm64-v8a/THIRD-PARTY-NOTICES.txt "$app_assets/AETHER-THIRD-PARTY-NOTICES.txt"
+          cp -R "$psiphon_licenses/." "$app_assets/third-party-licenses/psiphon/"
+          printf 'Aether source revision: %s\\n' "$(git -C aether rev-parse HEAD)" > "$app_assets/AETHER-SOURCE.txt"
+          printf 'Psiphon helper built by aether/psiphon-build.sh from its pinned source revision.\\n' >> "$app_assets/AETHER-SOURCE.txt"
 
       - name: Download and verify AndroidLibXrayLite
         shell: bash
