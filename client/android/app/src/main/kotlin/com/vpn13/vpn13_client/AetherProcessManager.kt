@@ -69,6 +69,17 @@ object AetherProcessManager {
 
         val workDir = File(context.filesDir, "aether").apply { mkdirs() }
         val psiphonDir = File(workDir, "psiphon").apply { mkdirs() }
+        val shippedPsiphonList = File(workDir, "psiphon_servers.dat")
+        if (psiphon != "off") {
+            if (!shippedPsiphonList.isFile) {
+                context.assets.open("psiphon_servers.dat").use { input ->
+                    shippedPsiphonList.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            require(shippedPsiphonList.isFile && shippedPsiphonList.length() > 0) {
+                "فهرست سرورهای Psiphon در APK موجود نیست."
+            }
+        }
         val peerHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
         val ownPort = if (psiphon == "chain") CORE_PORT else SOCKS_PORT
         val args = mutableListOf(
@@ -84,13 +95,13 @@ object AetherProcessManager {
         if (protocol.contains("masque") && transport == "h2") args += "--h2"
         if (psiphon == "chain") {
             args += listOf("--psiphon", "--psiphon-bind", "127.0.0.1:$SOCKS_PORT")
-            args += listOf("--psiphon-mode", psiphonMode)
+            args += listOf("--psiphon-mode", psiphonMode, "--psiphon-server-entries", shippedPsiphonList.absolutePath)
             region?.let { args += listOf("--psiphon-region", it) }
         } else if (psiphon == "reverse") {
-            args += listOf("--psiphon-reverse", "--psiphon-mode", psiphonMode)
+            args += listOf("--psiphon-reverse", "--psiphon-mode", psiphonMode, "--psiphon-server-entries", shippedPsiphonList.absolutePath)
             region?.let { args += listOf("--psiphon-region", it) }
         } else if (psiphon == "only") {
-            args += listOf("--psiphon-only", "--psiphon-mode", psiphonMode)
+            args += listOf("--psiphon-only", "--psiphon-mode", psiphonMode, "--psiphon-server-entries", shippedPsiphonList.absolutePath)
             region?.let { args += listOf("--psiphon-region", it) }
         }
 
