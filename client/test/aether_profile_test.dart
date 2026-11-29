@@ -30,7 +30,7 @@ void main() {
 
     final inbounds = (config['inbounds'] as List).cast<Map<String, dynamic>>();
     final outbounds = (config['outbounds'] as List).cast<Map<String, dynamic>>();
-    expect(inbounds.any((item) => item['tag'] == 'aether-upstream'), isTrue);
+    final upstream = inbounds.firstWhere((item) => item['tag'] == 'aether-upstream');\n    expect(upstream['settings']['udp'], isTrue);
     expect(outbounds.any((item) => item['tag'] == 'aether-out' && item['protocol'] == 'socks'), isTrue);
     expect(config['routing'], isA<Map<String, dynamic>>());
   });
