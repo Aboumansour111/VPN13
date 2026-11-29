@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:convert';
+
 import 'package:vpn13_client/services/aether_profile.dart';
+import 'package:vpn13_client/services/engine_router.dart';
 
 void main() {
   test('parses MASQUE HTTP/2 with Psiphon chain', () {
@@ -18,6 +21,18 @@ void main() {
     expect(profile.psiphonMode, 'auto');
     expect(profile.region, 'NL');
     expect(profile.toNativeMap()['port'], 443);
+  });
+
+  test('builds Xray bridge configuration for Aether', () {
+    final config = jsonDecode(EngineRouter.toXrayConfiguration(
+      'aether://162.159.198.169:443?protocol=masque&scan=balanced&ip=both&transport=h2&psiphon=chain&psiphon_mode=auto&region=NL#test3',
+    )) as Map<String, dynamic>;
+
+    final inbounds = (config['inbounds'] as List).cast<Map<String, dynamic>>();
+    final outbounds = (config['outbounds'] as List).cast<Map<String, dynamic>>();
+    expect(inbounds.any((item) => item['tag'] == 'aether-upstream'), isTrue);
+    expect(outbounds.any((item) => item['tag'] == 'aether-out' && item['protocol'] == 'socks'), isTrue);
+    expect(config['routing'], isA<Map<String, dynamic>>());
   });
 
   test('rejects non-Aether links', () {
