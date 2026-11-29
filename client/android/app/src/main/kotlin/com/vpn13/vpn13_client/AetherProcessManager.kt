@@ -178,7 +178,7 @@ object AetherProcessManager {
         }
 
         val listenerPort = if (psiphon == "chain") SOCKS_PORT else SOCKS_PORT
-        val deadline = System.currentTimeMillis() + START_TIMEOUT_MS
+        val deadline = System.currentTimeMillis() + if (pingOnly) 60_000L else START_TIMEOUT_MS
         while (System.currentTimeMillis() < deadline) {
             // Check the child process before checking the shared reference. The output-reader
             // thread clears that reference after EOF; checking it first masked real startup
@@ -290,12 +290,12 @@ object AetherProcessManager {
                 "تونل Aether نتوانست به مقصد آزمایش پینگ متصل شود."
             }
             when (head[3].toInt() and 0xff) {
-                1 -> input.skipBytes(4)
-                3 -> input.skipBytes(input.readUnsignedByte())
-                4 -> input.skipBytes(16)
+                1 -> input.readFully(ByteArray(4))
+                3 -> input.readFully(ByteArray(input.readUnsignedByte()))
+                4 -> input.readFully(ByteArray(16))
                 else -> error("پاسخ SOCKS5 نامعتبر است.")
             }
-            input.skipBytes(2)
+            input.readUnsignedShort()
 
             output.write(
                 ("GET /generate_204 HTTP/1.1\\r\\n" +
@@ -305,11 +305,14 @@ object AetherProcessManager {
             )
             output.flush()
 
-            val response = ByteArray(256)
-            val count = input.read(response)
-            val status = if (count > 0) {
-                String(response, 0, count, Charsets.US_ASCII).lineSequence().firstOrNull().orEmpty()
-            } else ""
+            val statusLine = StringBuilder()
+            while (statusLine.length < 256) {
+                val next = input.read()
+                if (next < 0) break
+                statusLine.append(next.toChar())
+                if (statusLine.endsWith("\\r\\n")) break
+            }
+            val status = statusLine.toString().trim()
             check(status.contains(" 204 ") || status.contains(" 200 ")) {
                 "پاسخ معتبر از مقصد پینگ دریافت نشد: $status"
             }
