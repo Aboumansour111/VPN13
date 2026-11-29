@@ -35,6 +35,7 @@ object AetherProcessManager {
         source: String,
         onOutput: (String) -> Unit = {},
         onExit: (Int) -> Unit = {},
+        pingOnly: Boolean = false,
     ) {
         stop()
         require(Build.VERSION.SDK_INT >= 29) { "هسته Aether به اندروید ۱۰ یا بالاتر نیاز دارد." }
@@ -110,9 +111,11 @@ object AetherProcessManager {
             "--ip", ip,
             "--peer", "$peerHost:$port",
             "--quick-reconnect",
-            "--upstream", "socks5://127.0.0.1:$UPSTREAM_PORT",
             "--log-level", "info",
         )
+        // A one-shot latency probe runs Aether directly, without the Xray
+        // upstream listener that is only available during a normal VPN session.
+        if (!pingOnly) args += listOf("--upstream", "socks5://127.0.0.1:$UPSTREAM_PORT")
         if (protocol in setOf("masque", "mim") && transport == "h2") args += "--h2"
         if (isMim) {
             args.remove("--peer")
@@ -238,6 +241,80 @@ object AetherProcessManager {
                 try { current.destroyForcibly() } catch (_: Exception) {}
             }
         }
+    }
+
+    /**
+     * Measures an end-to-end HTTP round trip through Aether's SOCKS5 tunnel.
+     * If Aether is already serving the active VPN session, reuse it. Otherwise
+     * launch a temporary direct-dial instance, probe it, and always stop it.
+     */
+    fun measurePing(context: Context, source: String): Int {
+        if (!isRunning()) {
+            start(context, source, pingOnly = true)
+            try {
+                return probeSocks(SOCKS_PORT)
+            } finally {
+                stop()
+            }
+        }
+        return probeSocks(SOCKS_PORT)
+    }
+
+    private fun probeSocks(port: Int): Int {
+        val startedAt = System.nanoTime()
+        Socket().use { socket ->
+            socket.soTimeout = 8_000
+            socket.connect(InetSocketAddress("127.0.0.1", port), 8_000)
+            val input = java.io.DataInputStream(socket.getInputStream())
+            val output = socket.getOutputStream()
+
+            // SOCKS5, no authentication.
+            output.write(byteArrayOf(5, 1, 0))
+            output.flush()
+            val greeting = ByteArray(2)
+            input.readFully(greeting)
+            check(greeting[0].toInt() == 5 && greeting[1].toInt() == 0) {
+                "پروکسی Aether روش احراز هویت ناشناخته‌ای درخواست کرد."
+            }
+
+            // Resolve the probe host remotely through SOCKS to avoid local DNS.
+            val host = "www.gstatic.com".toByteArray(Charsets.US_ASCII)
+            output.write(byteArrayOf(5, 1, 0, 3, host.size.toByte()))
+            output.write(host)
+            output.write(byteArrayOf(0, 80))
+            output.flush()
+
+            val head = ByteArray(4)
+            input.readFully(head)
+            check(head[0].toInt() == 5 && head[1].toInt() == 0) {
+                "تونل Aether نتوانست به مقصد آزمایش پینگ متصل شود."
+            }
+            when (head[3].toInt() and 0xff) {
+                1 -> input.skipBytes(4)
+                3 -> input.skipBytes(input.readUnsignedByte())
+                4 -> input.skipBytes(16)
+                else -> error("پاسخ SOCKS5 نامعتبر است.")
+            }
+            input.skipBytes(2)
+
+            output.write(
+                ("GET /generate_204 HTTP/1.1\\r\\n" +
+                    "Host: www.gstatic.com\\r\\n" +
+                    "Connection: close\\r\\n" +
+                    "User-Agent: VPN13-Ping\\r\\n\\r\\n").toByteArray(Charsets.US_ASCII)
+            )
+            output.flush()
+
+            val response = ByteArray(256)
+            val count = input.read(response)
+            val status = if (count > 0) {
+                String(response, 0, count, Charsets.US_ASCII).lineSequence().firstOrNull().orEmpty()
+            } else ""
+            check(status.contains(" 204 ") || status.contains(" 200 ")) {
+                "پاسخ معتبر از مقصد پینگ دریافت نشد: $status"
+            }
+        }
+        return ((System.nanoTime() - startedAt) / 1_000_000L).toInt().coerceAtLeast(1)
     }
 
     fun isRunning(): Boolean = process?.isAlive == true
