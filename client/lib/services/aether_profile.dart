@@ -79,7 +79,7 @@ class AetherProfile {
     if (!_transports.contains(transport)) {
       throw FormatException('انتقال Aether معتبر نیست: $transport');
     }
-    if (!{'off', 'chain', 'reverse', 'only'}.contains(psiphon)) {
+    if (!{'off', 'chain'}.contains(psiphon)) {
       throw FormatException('حالت Psiphon معتبر نیست: $psiphon');
     }
     if (!_psiphonModes.contains(psiphonMode)) {
