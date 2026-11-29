@@ -21,8 +21,6 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        // This app is distributed only to 64-bit ARM Android devices.
-        // Filter native AAR dependencies as well as Flutter's own libraries.
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -34,16 +32,10 @@ android {
         }
     }
 
-    // Native engine executables are packaged as JNI libraries so Android extracts
-    // them into nativeLibraryDir, where ProcessBuilder can execute them.
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            excludes += setOf(
-                "lib/armeabi-v7a/**",
-                "lib/x86/**",
-                "lib/x86_64/**"
-            )
+            excludes += setOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")
         }
     }
 
