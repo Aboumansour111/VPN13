@@ -1222,7 +1222,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Text('پینگ اتصال: $_connectionPingMs ms', style: TextStyle(color: _tone(Color(0xFF9DE8D2)), fontSize: 11, fontWeight: FontWeight.w700)),
         ],
         SizedBox(height: 8),
-        Text(selected == null ? 'ابتدا سرور را انتخاب کنید' : 'برای اتصال یا قطع، آیکون مرکزی را لمس کنید',
+        Text(selected == null ? 'ابتدا سرور را انتخاب کنید' : canCancel ? 'برای لغو فرایند اتصال، آیکون مرکزی را لمس کنید' : active ? 'برای قطع اتصال لمس کنید؛ برای تغییر سرور، سرور دیگری را انتخاب کنید' : 'برای اتصال، آیکون مرکزی را لمس کنید',
           textAlign: TextAlign.center,
           style: TextStyle(color: _tone(Color(0xFFC5D9DE)), fontSize: 10)),
       ]),
