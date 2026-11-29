@@ -164,19 +164,25 @@ object AetherProcessManager {
                 process = null
                 error("هسته Aether پیش از آماده‌شدن متوقف شد (exit=${started.exitValue()}).")
             }
-            val ready = try {
-                Socket().use { socket ->
-                    socket.connect(InetSocketAddress("127.0.0.1", listenerPort), 400)
-                    true
-                }
-            } catch (_: Exception) {
-                false
-            }
+            val ready = answersSocks(listenerPort)
             if (ready && psiphonReady.get()) return
             Thread.sleep(400)
         }
         stop()
         error("مهلت آماده‌شدن تونل Aether تمام شد.")
+    }
+
+    private fun answersSocks(port: Int): Boolean = try {
+        Socket().use { socket ->
+            socket.soTimeout = 500
+            socket.connect(InetSocketAddress("127.0.0.1", port), 400)
+            socket.getOutputStream().write(byteArrayOf(5, 1, 0))
+            val response = ByteArray(2)
+            java.io.DataInputStream(socket.getInputStream()).readFully(response)
+            response[0].toInt() == 5 && response[1].toInt() == 0
+        }
+    } catch (_: Exception) {
+        false
     }
 
     fun stop() {
