@@ -40,7 +40,7 @@ class AetherProfile {
     'wireguard',
     'wg',
   };
-  static const _scans = <String>{'turbo', 'balanced', 'thorough', 'verified', 'ironclad', 'stealth'};
+  static const _scans = <String>{'turbo', 'balanced', 'thorough', 'verified', 'ironclad'};
   static const _ipVersions = <String>{'both', 'v4', 'v6'};
   static const _transports = <String>{'auto', 'h2', 'h3'};
   static const _psiphonModes = <String>{'auto', 'cdn', 'direct'};
