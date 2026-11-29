@@ -30,7 +30,6 @@ object AetherProcessManager {
 
     @Volatile private var process: Process? = null
 
-    @Synchronized
     fun start(
         context: Context,
         source: String,
@@ -61,7 +60,7 @@ object AetherProcessManager {
         require(scan in setOf("balanced", "fast", "precise", "ultra")) { "حالت اسکن Aether معتبر نیست." }
         require(ip in setOf("both", "v4", "v6")) { "نسخه IP در لینک Aether معتبر نیست." }
         require(transport in setOf("auto", "h2", "h3")) { "انتقال Aether معتبر نیست." }
-        require(psiphon in setOf("off", "chain", "reverse", "only")) { "حالت Psiphon معتبر نیست." }
+        require(psiphon in setOf("off", "chain")) { "حالت Psiphon معتبر نیست." }
         require(psiphonMode in setOf("auto", "cdn", "direct")) { "روش Psiphon معتبر نیست." }
 
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
@@ -180,7 +179,6 @@ object AetherProcessManager {
         error("مهلت آماده‌شدن تونل Aether تمام شد.")
     }
 
-    @Synchronized
     fun stop() {
         val current = process ?: return
         process = null
@@ -193,6 +191,20 @@ object AetherProcessManager {
         } catch (error: Exception) {
             Log.w(TAG, "Could not stop Aether cleanly", error)
             try { current.destroyForcibly() } catch (_: Exception) {}
+        }
+    }
+
+    /** Cancels an in-progress Aether startup without blocking the service command thread. */
+    fun cancelStart() {
+        val current = process ?: return
+        process = null
+        try { current.destroy() } catch (_: Exception) {}
+        thread(name = "vpn13-aether-cancel", isDaemon = true) {
+            try {
+                if (!current.waitFor(3, TimeUnit.SECONDS)) current.destroyForcibly()
+            } catch (_: Exception) {
+                try { current.destroyForcibly() } catch (_: Exception) {}
+            }
         }
     }
 
