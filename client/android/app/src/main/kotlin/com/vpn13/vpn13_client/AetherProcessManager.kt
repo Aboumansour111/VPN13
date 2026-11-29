@@ -57,7 +57,7 @@ object AetherProcessManager {
         require(protocol in setOf("masque", "wg")) {
             "پروتکل Aether پشتیبانی نمی‌شود: $protocol"
         }
-        require(scan in setOf("balanced", "fast", "precise", "ultra")) { "حالت اسکن Aether معتبر نیست." }
+        require(scan in setOf("turbo", "balanced", "thorough", "verified", "ironclad")) { "حالت اسکن Aether معتبر نیست: $scan" }
         require(ip in setOf("both", "v4", "v6")) { "نسخه IP در لینک Aether معتبر نیست." }
         require(transport in setOf("auto", "h2", "h3")) { "انتقال Aether معتبر نیست." }
         require(psiphon in setOf("off", "chain")) { "حالت Psiphon معتبر نیست." }
@@ -136,10 +136,12 @@ object AetherProcessManager {
         val started = builder.start()
         process = started
         val psiphonReady = AtomicBoolean(psiphon != "chain")
+        val lastOutput = java.util.concurrent.atomic.AtomicReference("")
         thread(name = "vpn13-aether-output", isDaemon = true) {
             try {
                 started.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { line ->
+                        lastOutput.set((lastOutput.get() + "\\n" + line).takeLast(1800))
                         Log.i(TAG, line)
                         if (line.contains("psiphon is ready", ignoreCase = true)) psiphonReady.set(true)
                         onOutput(line)
@@ -159,11 +161,19 @@ object AetherProcessManager {
         val listenerPort = if (psiphon == "chain") SOCKS_PORT else SOCKS_PORT
         val deadline = System.currentTimeMillis() + START_TIMEOUT_MS
         while (System.currentTimeMillis() < deadline) {
-            if (process !== started) error("راه‌اندازی Aether لغو شد.")
+            // Check the child process before checking the shared reference. The output-reader
+            // thread clears that reference after EOF; checking it first masked real startup
+            // failures as a user cancellation.
             if (!started.isAlive) {
-                process = null
-                error("هسته Aether پیش از آماده‌شدن متوقف شد (exit=${started.exitValue()}).")
+                val exitCode = try { started.exitValue() } catch (_: Exception) { -1 }
+                if (process === started) process = null
+                val diagnostic = lastOutput.get().trim()
+                error(buildString {
+                    append("هسته Aether پیش از آماده‌شدن متوقف شد (exit=$exitCode).")
+                    if (diagnostic.isNotEmpty()) append("\\nخروجی هسته:\\n$diagnostic")
+                })
             }
+            if (process !== started) error("راه‌اندازی Aether به درخواست قطع اتصال لغو شد.")
             val ready = answersSocks(listenerPort)
             if (ready && psiphonReady.get()) return
             Thread.sleep(400)
