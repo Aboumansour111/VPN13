@@ -54,6 +54,7 @@ class MainActivity : FlutterActivity() {
                                     XrayVpnService.EXTRA_PROFILE_NAME,
                                     call.argument<String>("profileName") ?: "VPN13"
                                 )
+                                .putExtra(XrayVpnService.EXTRA_AETHER_LINK, call.argument<String>("aetherLink"))
                                 .putExtra(XrayVpnService.EXTRA_DNS, call.argument<String>("dnsAddress") ?: "1.1.1.1")
                                 .putStringArrayListExtra(
                                     XrayVpnService.EXTRA_EXCLUDED_APPS,
