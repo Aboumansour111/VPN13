@@ -181,6 +181,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 stopCoreAndTunnel()
             }
         } catch (_: Exception) {
+            AetherProcessManager.cancelStart()
             try {
                 controller?.stopLoop()
             } catch (_: Exception) {
