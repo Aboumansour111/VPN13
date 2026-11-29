@@ -88,7 +88,9 @@ object AetherProcessManager {
         }
 
         val workDir = File(context.filesDir, "aether").apply { mkdirs() }
-        // Each Aether process gets an isolated Psiphon datastore. Reusing one DB while an\n        // older process is shutting down can leave SQLite locked during network/profile switches.\n        val psiphonDir = File(workDir, "psiphon-session-${System.currentTimeMillis()}-${Thread.currentThread().id}").apply { mkdirs() }
+        // Each Aether process gets an isolated Psiphon datastore. Reusing one DB while an
+        // older process is shutting down can leave SQLite locked during network/profile switches.
+        val psiphonDir = File(workDir, "psiphon-session-${System.currentTimeMillis()}-${Thread.currentThread().id}").apply { mkdirs() }
         val psiphonConfig = File(workDir, "psiphon-overlay.json").apply {
             writeText("""{"DNSResolverAlternateServers":["1.1.1.1","1.0.0.1","8.8.8.8","8.8.4.4"]}""")
         }
