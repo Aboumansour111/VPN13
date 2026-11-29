@@ -71,7 +71,7 @@ class EngineRouter {
           'listen': '127.0.0.1',
           'port': 10808,
           'protocol': 'socks',
-          'settings': <String, dynamic>{'auth': 'noauth', 'udp': false},
+          'settings': <String, dynamic>{'auth': 'noauth', 'udp': true},
         },
       ],
       'outbounds': <Map<String, dynamic>>[
