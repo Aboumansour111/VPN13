@@ -70,6 +70,9 @@ object AetherProcessManager {
 
         val workDir = File(context.filesDir, "aether").apply { mkdirs() }
         val psiphonDir = File(workDir, "psiphon").apply { mkdirs() }
+        val psiphonConfig = File(workDir, "psiphon-overlay.json").apply {
+            writeText("""{"DNSResolverAlternateServers":["1.1.1.1","1.0.0.1","8.8.8.8","8.8.4.4"]}""")
+        }
         val shippedPsiphonList = File(workDir, "psiphon_servers.dat")
         if (psiphon != "off") {
             if (!shippedPsiphonList.isFile) {
@@ -116,6 +119,7 @@ object AetherProcessManager {
             put("AETHER_MASQUE_CONFIG", File(workDir, "aether-masque.toml").absolutePath)
             put("AETHER_WG_CONFIG", File(workDir, "aether-wg.toml").absolutePath)
             put("AETHER_PSIPHON_DIR", psiphonDir.absolutePath)
+            put("AETHER_PSIPHON_CONFIG", psiphonConfig.absolutePath)
             if (psiphon != "off") put("AETHER_PSIPHON_BIN", psiphonBinary.absolutePath)
             val certDirs = listOf("/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts")
                 .filter { File(it).isDirectory }
