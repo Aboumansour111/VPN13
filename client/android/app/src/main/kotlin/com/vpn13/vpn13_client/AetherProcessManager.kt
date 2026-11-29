@@ -44,7 +44,8 @@ object AetherProcessManager {
 
         val query = uri.queryParameterNames.associateWith { uri.getQueryParameter(it).orEmpty() }
         fun option(name: String, default: String) = query[name]?.takeIf { it.isNotBlank() } ?: default
-        val protocol = option("protocol", "masque")
+        val requestedProtocol = option("protocol", "masque")
+        val protocol = if (requestedProtocol == "wireguard") "wg" else requestedProtocol
         val scan = option("scan", "balanced")
         val ip = option("ip", "both")
         val transport = option("transport", "auto")
@@ -52,14 +53,14 @@ object AetherProcessManager {
         val psiphonMode = option("psiphon_mode", "auto")
         val region = query["region"]?.takeIf { it.isNotBlank() }
 
-        require(protocol in setOf("masque", "wireguard", "gool", "wg-over-masque", "mim")) {
+        require(protocol in setOf("masque", "wg")) {
             "پروتکل Aether پشتیبانی نمی‌شود: $protocol"
         }
         require(scan in setOf("balanced", "fast", "precise", "ultra")) { "حالت اسکن Aether معتبر نیست." }
-        require(ip in setOf("both", "ipv4", "ipv6")) { "نسخه IP در لینک Aether معتبر نیست." }
+        require(ip in setOf("both", "v4", "v6")) { "نسخه IP در لینک Aether معتبر نیست." }
         require(transport in setOf("auto", "h2", "h3")) { "انتقال Aether معتبر نیست." }
         require(psiphon in setOf("off", "chain", "reverse", "only")) { "حالت Psiphon معتبر نیست." }
-        require(psiphonMode in setOf("auto", "direct", "fronted")) { "روش Psiphon معتبر نیست." }
+        require(psiphonMode in setOf("auto", "cdn", "direct")) { "روش Psiphon معتبر نیست." }
 
         val nativeDir = File(context.applicationInfo.nativeLibraryDir)
         val core = File(nativeDir, CORE_BINARY)
