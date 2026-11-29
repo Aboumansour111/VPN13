@@ -41,6 +41,32 @@ void main() {
     expect(config['routing'], isA<Map<String, dynamic>>());
   });
 
+
+  test('parses nested MASQUE MIM with explicit outer and inner peers', () {
+    final profile = AetherProfile.parse(
+      'aether://?protocol=mim&scan=balanced&ip=v4&transport=h2&outer=162.159.198.105%3A443&inner=162.159.198.184%3A443&psiphon=chain&psiphon_mode=auto#sjjssh',
+    );
+    expect(profile.protocol, 'mim');
+    expect(profile.server, '162.159.198.105');
+    expect(profile.port, 443);
+    expect(profile.outer, '162.159.198.105:443');
+    expect(profile.inner, '162.159.198.184:443');
+    expect(profile.ipVersion, 'v4');
+    expect(profile.transport, 'h2');
+    expect(profile.psiphon, 'chain');
+    expect(profile.toNativeMap()['outer'], '162.159.198.105:443');
+    expect(profile.toNativeMap()['inner'], '162.159.198.184:443');
+  });
+
+  test('rejects MIM links missing one peer', () {
+    expect(
+      () => AetherProfile.parse(
+        'aether://?protocol=mim&outer=162.159.198.105%3A443',
+      ),
+      throwsFormatException,
+    );
+  });
+
   test('rejects non-Aether links', () {
     expect(
       () => AetherProfile.parse('vless://uuid@example.com:443'),
