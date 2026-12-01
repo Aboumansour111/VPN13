@@ -581,7 +581,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String speedText(num n) => '${bytesText(n)}/s';
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(
+    canPop: _activeTab == 0,
+    onPopInvokedWithResult: (didPop, result) {
+      if (!didPop && _activeTab != 0 && mounted) {
+        setState(() => _activeTab = 0);
+      }
+    },
+    child: Scaffold(
     backgroundColor: _tone(Color(0xFFF4F7F8)),
     body: Container(
       decoration: BoxDecoration(
@@ -624,6 +631,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         NavigationDestination(icon: Icon(Icons.query_stats_outlined), selectedIcon: Icon(Icons.query_stats_rounded), label: 'آمار'),
         NavigationDestination(icon: Icon(Icons.tune_outlined), selectedIcon: Icon(Icons.tune_rounded), label: 'تنظیمات'),
       ],
+    ),
     ),
   );
 
@@ -847,11 +855,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           child: _durationSummary(),
         ),
         SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: _statTile('دانلود', speedText(downloadSpeed), bytesText(downloadTotal), Icons.south_rounded)),
-          SizedBox(width: 10),
-          Expanded(child: _statTile('آپلود', speedText(uploadSpeed), bytesText(uploadTotal), Icons.north_rounded)),
-        ]),
         if (connectionError != null) ...[
           SizedBox(height: 12),
           _errorPanel(connectionError!),
