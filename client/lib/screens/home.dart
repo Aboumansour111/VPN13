@@ -1062,7 +1062,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       SizedBox(height: 8), Text('درخواست‌های DNS پورت 53 از داخل تونل Xray و با TCP به این سرور ارسال می‌شوند. برای اعمال، اتصال را دوباره برقرار کنید.', style: TextStyle(fontSize: 11, color: _tone(Color(0xFF71808A)))),
       SizedBox(height: 12),
       TextFormField(
-        key: ValueKey('dns-input-$dnsAddress'),
+        key: ValueKey('dns-input-$_dnsDraft'),
         initialValue: dnsAddress,
         textDirection: TextDirection.ltr,
         keyboardType: TextInputType.url,
