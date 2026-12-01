@@ -223,8 +223,11 @@ class EngineRouter {
       }
     }
 
+    final dnsEndpoint = remoteDns.contains(':') && !remoteDns.startsWith('[')
+        ? '[$remoteDns]'
+        : remoteDns;
     config['dns'] = <String, dynamic>{
-      'servers': ['tcp://$remoteDns'],
+      'servers': ['tcp://$dnsEndpoint'],
       'queryStrategy': 'UseIPv4',
       'tag': 'vpn13-dns',
     };
