@@ -114,6 +114,9 @@ object AetherProcessManager {
             "--ip", ip,
             "--peer", "$peerHost:$port",
             "--quick-reconnect",
+            // The upstream default is 10s. Five seconds keeps the data-plane
+            // validation in place while avoiding an unnecessarily long first handshake.
+            "--validate-secs", "5",
             "--log-level", "info",
         )
         // A one-shot latency probe runs Aether directly, without the Xray
