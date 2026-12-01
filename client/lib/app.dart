@@ -434,6 +434,32 @@ class _LoginScreenState extends State<_LoginScreen> {
               ),
             ),
           ),
+          Positioned(
+            top: 8,
+            right: 12,
+            child: SafeArea(
+              child: ValueListenableBuilder<bool>(
+                valueListenable: vpn13DarkMode,
+                builder: (context, dark, _) => IconButton(
+                  tooltip: dark ? 'حالت روشن' : 'حالت تاریک',
+                  onPressed: () async {
+                    final next = !vpn13DarkMode.value;
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setBool('vpn13_dark_mode', next);
+                    vpn13DarkMode.value = next;
+                  },
+                  icon: Icon(
+                    dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                    color: isDark ? const Color(0xFFE8EEF2) : const Color(0xFF142A30),
+                  ),
+                  style: IconButton.styleFrom(
+                    backgroundColor: isDark ? const Color(0xFF171F28) : Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
