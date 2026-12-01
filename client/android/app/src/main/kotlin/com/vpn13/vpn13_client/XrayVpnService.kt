@@ -249,16 +249,11 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        // Isolate Latin digits/units from Persian text to keep Android's RTL layout stable.
+        // Keep the persistent notification compact: show only live transfer rates.
+        // Session totals and detailed counters remain available on the in-app Statistics tab.
         fun isolated(value: String) = "\u2068$value\u2069"
-        val notificationText = listOf(
-            "حجم اتصال",
-            "↓ دریافت  ${isolated(formatDataSize(currentDownloadTotal))}",
-            "↑ ارسال  ${isolated(formatDataSize(currentUploadTotal))}",
-            "سرعت لحظه‌ای",
-            "↓ دریافت  ${isolated(formatSpeed(currentDownloadSpeed))}",
-            "↑ ارسال  ${isolated(formatSpeed(currentUploadSpeed))}"
-        ).joinToString("\n")
+        val notificationText =
+            "↓ ${isolated(formatSpeed(currentDownloadSpeed))}   ↑ ${isolated(formatSpeed(currentUploadSpeed))}"
         return builder
             .setContentTitle(profileName)
             .setContentText(notificationText)
