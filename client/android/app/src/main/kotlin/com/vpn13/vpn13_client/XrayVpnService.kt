@@ -150,7 +150,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                             if (currentState == "connecting" || currentState == "connected") {
                                 publish("error", "هسته Aether متوقف شد (کد $exitCode)")
                                 worker.execute {
-                                    stopCoreAndTunnel()
+                                    stopCoreAndTunnel(preserveAetherSession = true)
                                     stopSelf()
                                 }
                             }
@@ -186,8 +186,12 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         check(operationGeneration.get() == generation) { "راه‌اندازی به درخواست کاربر لغو شد." }
     }
 
-    private fun stopCoreAndTunnel() {
-        AetherProcessManager.stop()
+    private fun stopCoreAndTunnel(preserveAetherSession: Boolean = false) {
+        if (preserveAetherSession) {
+            AetherProcessManager.stopAfterUnexpectedExit()
+        } else {
+            AetherProcessManager.stop()
+        }
         stopStatsPolling()
         try {
             controller?.let { core ->
