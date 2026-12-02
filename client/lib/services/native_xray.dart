@@ -73,6 +73,10 @@ class NativeXray {
     return result;
   }
 
+  static Future<void> shareDiagnostics() async {
+    await _methods.invokeMethod<bool>('shareDiagnostics');
+  }
+
   static Future<String> version() async {
     return await _methods.invokeMethod<String>('getVersion') ?? 'Unknown';
   }
