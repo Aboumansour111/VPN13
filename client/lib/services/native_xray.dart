@@ -43,6 +43,22 @@ class NativeXray {
     });
   }
 
+  static Future<bool> preconnect({
+    required String config,
+    required String profileName,
+    required String aetherLink,
+    String dnsAddress = '1.1.1.1',
+    List<String> excludedApps = const [],
+  }) async {
+    return await _methods.invokeMethod<bool>('preconnect', {
+      'config': config,
+      'profileName': profileName,
+      'aetherLink': aetherLink,
+      'dnsAddress': dnsAddress,
+      'excludedApps': excludedApps,
+    }) ?? false;
+  }
+
   static Future<void> disconnect() async {
     await _methods.invokeMethod<bool>('disconnect');
   }

@@ -72,6 +72,35 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
+                    "preconnect" -> {
+                        val config = call.argument<String>("config")
+                        val aetherLink = call.argument<String>("aetherLink")
+                        if (config.isNullOrBlank() || aetherLink.isNullOrBlank()) {
+                            result.error("INVALID_PROFILE", "Aether preconnect profile is incomplete", null)
+                        } else if (VpnService.prepare(this) != null) {
+                            // VPN consent is never requested silently. The first manual
+                            // connection grants it; preconnect is enabled on later launches.
+                            result.success(false)
+                        } else {
+                            val intent = Intent(this, XrayVpnService::class.java)
+                                .setAction(XrayVpnService.ACTION_PRECONNECT)
+                                .putExtra(XrayVpnService.EXTRA_CONFIG, config)
+                                .putExtra(XrayVpnService.EXTRA_PROFILE_NAME, call.argument<String>("profileName") ?: "VPN13")
+                                .putExtra(XrayVpnService.EXTRA_AETHER_LINK, aetherLink)
+                                .putExtra(XrayVpnService.EXTRA_DNS, call.argument<String>("dnsAddress") ?: "1.1.1.1")
+                                .putStringArrayListExtra(
+                                    XrayVpnService.EXTRA_EXCLUDED_APPS,
+                                    ArrayList(call.argument<List<String>>("excludedApps") ?: emptyList())
+                                )
+                            try {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+                                else startService(intent)
+                                result.success(true)
+                            } catch (error: Exception) {
+                                result.error("PRECONNECT_FAILED", error.message, null)
+                            }
+                        }
+                    }
                     "disconnect" -> {
                         val intent = Intent(this, XrayVpnService::class.java)
                             .setAction(XrayVpnService.ACTION_STOP)

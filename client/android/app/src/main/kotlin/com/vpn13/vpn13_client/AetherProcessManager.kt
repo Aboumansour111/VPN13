@@ -194,6 +194,20 @@ object AetherProcessManager {
                         }
                         lastOutput.set((lastOutput.get() + "\n" + line).takeLast(1800))
                         Log.i(TAG, line)
+                        val lowerLine = line.lowercase()
+                        val signal = when {
+                            lowerLine.contains("psiphon is ready") -> "psiphon_ready_message"
+                            lowerLine.contains("listening") -> "listener_message"
+                            lowerLine.contains("connected") -> "connected_message"
+                            lowerLine.contains("retry") || lowerLine.contains("reconnect") -> "retry_message"
+                            lowerLine.contains("error") || lowerLine.contains("failed") -> "error_message"
+                            else -> null
+                        }
+                        if (signal != null) {
+                            // Store only a coarse signal category, never raw daemon output
+                            // that could contain endpoint or profile details.
+                            DiagnosticsStore.record(context, "aether_runtime_signal", "signal=$signal elapsed_ms=\${outputAt - processStartedAt}")
+                        }
                         if (line.contains("psiphon is ready", ignoreCase = true) && psiphonReady.compareAndSet(false, true)) {
                             psiphonReadyAt.set(outputAt)
                             DiagnosticsStore.record(context, "psiphon_ready", "duration_ms=${outputAt - processStartedAt}")
