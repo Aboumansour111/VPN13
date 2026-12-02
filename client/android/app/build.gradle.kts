@@ -82,6 +82,7 @@ kotlin {
 
 dependencies {
     implementation(files("libs/libv2ray.aar"))
+    implementation("androidx.core:core:1.15.0")
 }
 
 flutter {
