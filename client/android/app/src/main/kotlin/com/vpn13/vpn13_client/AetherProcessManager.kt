@@ -3,6 +3,7 @@ package com.vpn13.vpn13_client
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import java.io.File
 import java.net.InetSocketAddress
@@ -158,8 +159,10 @@ object AetherProcessManager {
             if (certDirs.isNotEmpty()) put("SSL_CERT_DIR", certDirs.joinToString(":"))
         }
 
+        val startupStartedAt = SystemClock.elapsedRealtime()
         val started = builder.start()
         process = started
+        Log.i(TAG, "Aether process started; waiting for SOCKS${if (psiphon == \"chain\") \" and Psiphon\" else \"\"} readiness")
         val psiphonReady = AtomicBoolean(psiphon != "chain")
         val lastOutput = java.util.concurrent.atomic.AtomicReference("")
         thread(name = "vpn13-aether-output", isDaemon = true) {
@@ -200,8 +203,12 @@ object AetherProcessManager {
             }
             if (process !== started) error("راه‌اندازی Aether به درخواست قطع اتصال لغو شد.")
             val ready = answersSocks(listenerPort)
-            if (ready && psiphonReady.get()) return
-            Thread.sleep(400)
+            if (ready && psiphonReady.get()) {
+                Log.i(TAG, "Aether tunnel became ready in ${SystemClock.elapsedRealtime() - startupStartedAt} ms")
+                return
+            }
+            // Poll promptly without spending a large fraction of startup time in socket timeouts.
+            Thread.sleep(150)
         }
         stop()
         error("مهلت آماده‌شدن تونل Aether تمام شد.")
@@ -209,8 +216,8 @@ object AetherProcessManager {
 
     private fun answersSocks(port: Int): Boolean = try {
         Socket().use { socket ->
-            socket.soTimeout = 500
-            socket.connect(InetSocketAddress("127.0.0.1", port), 400)
+            socket.soTimeout = 250
+            socket.connect(InetSocketAddress("127.0.0.1", port), 200)
             socket.getOutputStream().write(byteArrayOf(5, 1, 0))
             val response = ByteArray(2)
             java.io.DataInputStream(socket.getInputStream()).readFully(response)
