@@ -217,9 +217,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Timer? _serversRefreshTimer;
   Timer? _pingRefreshTimer;
   bool _connectionPingInFlight = false;
-  bool _connectionSettingsLoaded = false;
-  int? _preconnectAttemptedForId;
-  int? _preconnectSuppressedForId;
   DateTime? connectedAt;
   Duration elapsed = Duration.zero;
   _VpnStatus status = _VpnStatus.disconnected;
@@ -279,9 +276,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _vpn13DarkPalette = _darkMode;
       vpn13DarkMode.value = _darkMode;
       excludedApps.addAll(prefs.getStringList('excludedApps') ?? const []);
-      _connectionSettingsLoaded = true;
     });
-    _maybePreconnectSelected();
   }
 
   num _number(Object? value) =>
@@ -291,9 +286,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     final stateName = event['state']?.toString() ?? 'disconnected';
     final message = event['message']?.toString();
-    if (stateName == 'disconnected' && message == 'اتصال قطع شد') {
-      _preconnectSuppressedForId = selectedId;
-    }
     if (stateName == 'error') {
       setState(() {
         _connectionPingMs = null;
@@ -325,7 +317,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _maybePreconnectSelected();
     if (state == AppLifecycleState.resumed && connected && connectedAt != null) {
       timer?.cancel();
       timer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -398,7 +389,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       selectedId = id;
       loading = false;
     });
-    _maybePreconnectSelected();
   }
 
   Future<void> loadServers({bool force = false}) async {
@@ -471,47 +461,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               : 'دریافت فهرست سرورها ناموفق بود. اتصال اینترنت را بررسی کنید.\\n$e';
         });
       }
-    }
-  }
-
-  Future<void> _maybePreconnectSelected() async {
-    if (!mounted ||
-        !_connectionSettingsLoaded ||
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
-        busy ||
-        status != _VpnStatus.disconnected) {
-      return;
-    }
-    final server = selected;
-    if (server == null ||
-        !server.config.trimLeft().toLowerCase().startsWith('aether://') ||
-        _preconnectAttemptedForId == server.id ||
-        _preconnectSuppressedForId == server.id) {
-      return;
-    }
-    _preconnectAttemptedForId = server.id;
-    setState(() => status = _VpnStatus.connecting);
-    try {
-      final config = EngineRouter.toXrayConfiguration(server.config, remoteDns: dnsAddress);
-      final started = await NativeXray.preconnect(
-        config: config,
-        profileName: server.name,
-        dnsAddress: dnsAddress,
-        excludedApps: excludedApps.toList(),
-        aetherLink: server.config,
-      );
-      if (!started) {
-        _preconnectAttemptedForId = null;
-        if (mounted && status == _VpnStatus.connecting) {
-          setState(() => status = _VpnStatus.disconnected);
-        }
-      }
-    } catch (_) {
-      _preconnectAttemptedForId = null;
-      if (mounted && status == _VpnStatus.connecting) {
-        setState(() => status = _VpnStatus.disconnected);
-      }
-      // Preconnect is opportunistic; the normal manual connect flow remains available.
     }
   }
 
@@ -606,13 +555,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         connectionError = null;
         _connectionPingMs = null;
       });
-      _preconnectAttemptedForId = null;
-      _preconnectSuppressedForId = null;
-      if (wasConnected) {
-        await connect();
-      } else {
-        _maybePreconnectSelected();
-      }
+      if (wasConnected) await connect();
     }
   }
 

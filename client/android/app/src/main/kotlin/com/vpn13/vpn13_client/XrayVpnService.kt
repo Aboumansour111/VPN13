@@ -34,7 +34,6 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
     @Volatile private var profileName = "VPN13"
     @Volatile private var uiForeground = true
     @Volatile private var warmStandby = false
-    @Volatile private var prewarming = false
     @Volatile private var warmAetherLink: String? = null
     @Volatile private var activeAetherLink: String? = null
     @Volatile private var activeConfig: String? = null
@@ -49,32 +48,6 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         when (intent?.action) {
             ACTION_UI_FOREGROUND, ACTION_UI_BACKGROUND -> {
                 updateUiVisibility(intent.action == ACTION_UI_FOREGROUND)
-                return START_NOT_STICKY
-            }
-            ACTION_PRECONNECT -> {
-                val config = intent.getStringExtra(EXTRA_CONFIG)
-                val aetherLink = intent.getStringExtra(EXTRA_AETHER_LINK)
-                if (config.isNullOrBlank() || aetherLink.isNullOrBlank()) {
-                    stopSelfResult(startId)
-                    return START_NOT_STICKY
-                }
-                if (currentState in setOf("connecting", "connected", "disconnecting")) {
-                    publish(currentState, currentMessage)
-                    return START_NOT_STICKY
-                }
-                if (warmStandby && warmAetherLink == aetherLink && AetherProcessManager.isRunning()) {
-                    publish("disconnected", "آماده‌باش فعال است؛ اتصال سریع آماده است")
-                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
-                    return START_NOT_STICKY
-                }
-                profileName = intent.getStringExtra(EXTRA_PROFILE_NAME)?.takeIf { it.isNotBlank() } ?: "VPN13"
-                prewarming = true
-                startForeground(NOTIFICATION_ID, buildNotification())
-                val dnsAddress = intent.getStringExtra(EXTRA_DNS)?.takeIf { it.isNotBlank() } ?: "1.1.1.1"
-                val excludedApps = intent.getStringArrayListExtra(EXTRA_EXCLUDED_APPS) ?: arrayListOf()
-                activeConfig = config
-                val generation = operationGeneration.incrementAndGet()
-                worker.execute { preconnectTunnel(config, dnsAddress, excludedApps, aetherLink, generation, startId) }
                 return START_NOT_STICKY
             }
             ACTION_STOP -> {
@@ -135,7 +108,6 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             if (reuseWarmAether) {
                 stopXrayAndTunnel()
                 warmStandby = false
-                prewarming = false
                 DiagnosticsStore.record(applicationContext, "warm_standby_resume", "aether_reused=true")
             } else {
                 stopCoreAndTunnel()
@@ -235,129 +207,6 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         }
     }
 
-    /**
-     * Starts the Aether/Xray data plane on a route-less VPN interface before the
-     * user asks to connect. This warms the upstream SOCKS and Psiphon state while
-     * keeping ordinary device traffic outside the VPN.
-     */
-    private fun preconnectTunnel(
-        config: String,
-        dnsAddress: String,
-        excludedApps: List<String>,
-        aetherLink: String,
-        generation: Long,
-        startId: Int,
-    ) {
-        val startedAt = android.os.SystemClock.elapsedRealtime()
-        try {
-            ensureCurrentOperation(generation)
-            if (currentState in setOf("connected", "disconnecting")) return
-            if (warmStandby && warmAetherLink == aetherLink && AetherProcessManager.isRunning()) {
-                prewarming = false
-                return
-            }
-
-            if (warmStandby || AetherProcessManager.isRunning() || controller != null || tunnel != null) {
-                stopCoreAndTunnel()
-            }
-            ensureCurrentOperation(generation)
-            activeConfig = config
-            activeAetherLink = aetherLink
-            publish("connecting", "در حال آماده‌سازی اتصال سریع")
-            DiagnosticsStore.record(applicationContext, "preconnect_start", "aether=true")
-
-            val builder = Builder()
-                .setSession(profileName)
-                .setMtu(1500)
-                .addAddress("10.13.0.1", 30)
-                .addAddress("fd13:13::1", 126)
-                .addDisallowedApplication(packageName)
-            excludedApps.filter { it.isNotBlank() && it != packageName }.forEach { app ->
-                try { builder.addDisallowedApplication(app) } catch (_: Exception) { /* app may have been uninstalled */ }
-            }
-
-            val interfaceStartedAt = android.os.SystemClock.elapsedRealtime()
-            val standbyInterface = builder.establish()
-                ?: error("ساخت رابط آماده‌سازی VPN ناموفق بود.")
-            tunnel = standbyInterface
-            DiagnosticsStore.record(
-                applicationContext,
-                "preconnect_interface_ready",
-                "duration_ms=${android.os.SystemClock.elapsedRealtime() - interfaceStartedAt}",
-            )
-
-            Seq.setContext(applicationContext)
-            Libv2ray.initCoreEnv(filesDir.absolutePath, "")
-            val standbyCore = Libv2ray.newCoreController(this)
-            controller = standbyCore
-            val xrayStartedAt = android.os.SystemClock.elapsedRealtime()
-            standbyCore.startLoop(config, standbyInterface.fd)
-            check(standbyCore.isRunning) { "هسته Xray برای آماده‌سازی فعال نشد." }
-            DiagnosticsStore.record(
-                applicationContext,
-                "preconnect_xray_ready",
-                "duration_ms=${android.os.SystemClock.elapsedRealtime() - xrayStartedAt}",
-            )
-            ensureCurrentOperation(generation)
-
-            AetherProcessManager.start(
-                applicationContext,
-                aetherLink,
-                onOutput = { line ->
-                    if (line.contains("ERROR", ignoreCase = true)) {
-                        android.util.Log.w("VPN13-Aether", line)
-                    }
-                },
-                onExit = { exitCode ->
-                    mainHandler.post {
-                        if (warmStandby && currentState == "disconnected") {
-                            publish("disconnected", "آماده‌سازی اتصال متوقف شد (کد $exitCode)")
-                            worker.execute {
-                                stopCoreAndTunnel()
-                                stopForeground(STOP_FOREGROUND_REMOVE)
-                                stopSelf()
-                            }
-                        }
-                    }
-                },
-                startupTimeoutMs = 60_000L,
-            )
-            ensureCurrentOperation(generation)
-
-            warmStandby = true
-            prewarming = false
-            warmAetherLink = aetherLink
-            currentUploadSpeed = 0L
-            currentDownloadSpeed = 0L
-            DiagnosticsStore.record(
-                applicationContext,
-                "preconnect_ready",
-                "total_ms=${android.os.SystemClock.elapsedRealtime() - startedAt} aether_running=true routes=none",
-            )
-            publish("disconnected", "آماده‌باش فعال است؛ اتصال سریع آماده است")
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
-        } catch (error: Exception) {
-            prewarming = false
-            DiagnosticsStore.record(
-                applicationContext,
-                "preconnect_failed",
-                "total_ms=${android.os.SystemClock.elapsedRealtime() - startedAt} error_class=${error.javaClass.simpleName}",
-            )
-            android.util.Log.w("VPN13-Startup", "Aether preconnect failed", error)
-            stopCoreAndTunnel()
-            publish("disconnected", "آماده‌سازی اتصال انجام نشد")
-            mainHandler.post {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                } else {
-                    @Suppress("DEPRECATION")
-                    stopForeground(true)
-                }
-                stopSelfResult(startId)
-            }
-        }
-    }
-
     private fun ensureCurrentOperation(generation: Long) {
         check(operationGeneration.get() == generation) { "راه‌اندازی به درخواست کاربر لغو شد." }
     }
@@ -396,7 +245,6 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             ensureCurrentOperation(generation)
 
             warmStandby = true
-            prewarming = false
             warmAetherLink = aetherLink
             currentUploadSpeed = 0L
             currentDownloadSpeed = 0L
@@ -407,7 +255,6 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             DiagnosticsStore.record(applicationContext, "warm_standby_failed", "error_class=${error.javaClass.simpleName}")
             android.util.Log.e("VPN13-Startup", "Warm standby failed", error)
             warmStandby = false
-            prewarming = false
             warmAetherLink = null
             stopCoreAndTunnel()
             publish("error", "آماده‌باش برقرار نشد: ${error.message ?: error.javaClass.simpleName}")
@@ -438,9 +285,6 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
     }
 
     private fun stopCoreAndTunnel(preserveAetherSession: Boolean = false) {
-        warmStandby = false
-        prewarming = false
-        warmAetherLink = null
         if (preserveAetherSession) {
             AetherProcessManager.stopAfterUnexpectedExit()
         } else {
@@ -556,10 +400,10 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         // Keep the persistent notification compact: show only live transfer rates.
         // Session totals and detailed counters remain available on the in-app Statistics tab.
         fun isolated(value: String) = "\u2068$value\u2069"
-        val notificationText = when {
-            prewarming -> "در حال آماده‌سازی اتصال سریع"
-            warmStandby -> "آماده‌باش فعال؛ Aether و Psiphon آماده‌اند"
-            else -> "↓ ${isolated(formatSpeed(currentDownloadSpeed))}   ↑ ${isolated(formatSpeed(currentUploadSpeed))}"
+        val notificationText = if (warmStandby) {
+            "آماده‌باش فعال؛ Psiphon روشن است"
+        } else {
+            "↓ ${isolated(formatSpeed(currentDownloadSpeed))}   ↑ ${isolated(formatSpeed(currentUploadSpeed))}"
         }
         return builder
             .setContentTitle(profileName)
@@ -674,7 +518,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
 
     private fun publish(state: String, message: String) {
         publishEvent(state, message)
-        if (state == "connected" || state == "disconnecting" || warmStandby || prewarming) {
+        if (state == "connected" || state == "disconnecting" || warmStandby) {
             val manager = getSystemService(NotificationManager::class.java)
             manager.notify(NOTIFICATION_ID, buildNotification())
         }
@@ -682,7 +526,6 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
 
     companion object {
         const val ACTION_START = "com.vpn13.vpn13_client.action.START_XRAY"
-        const val ACTION_PRECONNECT = "com.vpn13.vpn13_client.action.PRECONNECT_XRAY"
         const val ACTION_STOP = "com.vpn13.vpn13_client.action.STOP_XRAY"
         const val ACTION_UI_FOREGROUND = "com.vpn13.vpn13_client.action.UI_FOREGROUND"
         const val ACTION_UI_BACKGROUND = "com.vpn13.vpn13_client.action.UI_BACKGROUND"

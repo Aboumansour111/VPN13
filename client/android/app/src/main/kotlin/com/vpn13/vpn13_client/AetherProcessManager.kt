@@ -42,7 +42,6 @@ object AetherProcessManager {
         onOutput: (String) -> Unit = {},
         onExit: (Int) -> Unit = {},
         pingOnly: Boolean = false,
-        startupTimeoutMs: Long = START_TIMEOUT_MS,
     ) {
         // start() is synchronized, so a concurrent measurePing() cannot race
         // this replacement. Stop only the previous child; set ownership once the
@@ -195,20 +194,6 @@ object AetherProcessManager {
                         }
                         lastOutput.set((lastOutput.get() + "\n" + line).takeLast(1800))
                         Log.i(TAG, line)
-                        val lowerLine = line.lowercase()
-                        val signal = when {
-                            lowerLine.contains("psiphon is ready") -> "psiphon_ready_message"
-                            lowerLine.contains("listening") -> "listener_message"
-                            lowerLine.contains("connected") -> "connected_message"
-                            lowerLine.contains("retry") || lowerLine.contains("reconnect") -> "retry_message"
-                            lowerLine.contains("error") || lowerLine.contains("failed") -> "error_message"
-                            else -> null
-                        }
-                        if (signal != null) {
-                            // Store only a coarse signal category, never raw daemon output
-                            // that could contain endpoint or profile details.
-                            DiagnosticsStore.record(context, "aether_runtime_signal", "signal=$signal elapsed_ms=${outputAt - processStartedAt}")
-                        }
                         if (line.contains("psiphon is ready", ignoreCase = true) && psiphonReady.compareAndSet(false, true)) {
                             psiphonReadyAt.set(outputAt)
                             DiagnosticsStore.record(context, "psiphon_ready", "duration_ms=${outputAt - processStartedAt}")
@@ -231,7 +216,7 @@ object AetherProcessManager {
         }
 
         val listenerPort = SOCKS_PORT
-        val deadline = System.currentTimeMillis() + if (pingOnly) 60_000L else startupTimeoutMs
+        val deadline = System.currentTimeMillis() + if (pingOnly) 60_000L else START_TIMEOUT_MS
         var socksReadyAt = 0L
         while (System.currentTimeMillis() < deadline) {
             // Check the child process before checking the shared reference. The output-reader
