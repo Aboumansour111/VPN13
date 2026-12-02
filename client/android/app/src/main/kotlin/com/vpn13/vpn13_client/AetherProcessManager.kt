@@ -269,6 +269,13 @@ object AetherProcessManager {
         stopProcess()
     }
 
+    /** Keeps session ownership after an unexpected child exit so ping cannot respawn it. */
+    @Synchronized
+    fun stopAfterUnexpectedExit() {
+        sessionActive = true
+        stopProcess()
+    }
+
     /** Stops the child process without changing who owns the current session. */
     private fun stopProcess() {
         val current = process ?: return
