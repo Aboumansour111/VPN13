@@ -124,6 +124,24 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
+                    "shareDiagnostics" -> {
+                        try {
+                            val report = DiagnosticsStore.reportFile(this)
+                            val uri = androidx.core.content.FileProvider.getUriForFile(
+                                this, "${packageName}.fileprovider", report
+                            )
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                putExtra(Intent.EXTRA_SUBJECT, "VPN13 connection diagnostics")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(Intent.createChooser(share, "ارسال گزارش عیب‌یابی VPN13"))
+                            result.success(true)
+                        } catch (error: Exception) {
+                            result.error("DIAGNOSTICS_SHARE_FAILED", error.message, null)
+                        }
+                    }
                     "getApps" -> result.success(listInstalledApps())
                     "getStatus" -> result.success(XrayVpnService.statusSnapshot())
                     "getVersion" -> {
