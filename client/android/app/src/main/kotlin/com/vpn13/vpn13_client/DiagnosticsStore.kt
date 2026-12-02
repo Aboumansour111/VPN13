@@ -22,7 +22,7 @@ object DiagnosticsStore {
             val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
             val safeEvent = event.replace(Regex("[\\r\\n]"), " ").take(100)
             val safeDetails = details
-                .replace(Regex("(?i)(password|token|secret|uuid|public.?key|private.?key)=?[^\\s,;]+"), "$1=[redacted]")
+                .replace(Regex("(?i)(password|token|secret|uuid|public.?key|private.?key)=?[^\\s,;]+"), "[redacted]")
                 .replace(Regex("[\\r\\n]"), " ")
                 .take(500)
             file.appendText("$timestamp | $safeEvent | $safeDetails\n")
@@ -41,7 +41,7 @@ object DiagnosticsStore {
             appendLine("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
             try {
                 val info = context.packageManager.getPackageInfo(context.packageName, 0)
-                appendLine("App version: ${info.versionName} (${info.longVersionCode})")
+                appendLine("App version: ${info.versionName} ")
             } catch (_: Exception) { }
             appendLine("Profiles, server addresses, credentials and access codes are not included.")
             appendLine("--- events ---")
