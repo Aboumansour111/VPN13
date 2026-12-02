@@ -34,7 +34,7 @@ class AetherProfile {
 
   int get socksPort => 1819;
 
-  static const _protocols = <String>{'masque', 'wireguard', 'wg', 'mim'};
+  static const _protocols = <String>{'masque', 'wireguard', 'wg', 'wg-over-masque', 'mim'};
   static const _scans = <String>{'turbo', 'balanced', 'thorough', 'verified', 'ironclad'};
   static const _ipVersions = <String>{'both', 'v4', 'v6'};
   static const _transports = <String>{'auto', 'h2', 'h3'};
@@ -73,8 +73,10 @@ class AetherProfile {
     final inner = normalizeEndpoint(query['inner'], 'inner');
 
     final isMim = protocol == 'mim';
-    final server = isMim ? (outer?.substring(0, outer.lastIndexOf(':')) ?? '') : uri.host;
-    final port = isMim
+    final isWgOverMasque = protocol == 'wg-over-masque';
+    final usesOuterEndpoint = isMim || isWgOverMasque;
+    final server = usesOuterEndpoint ? (outer?.substring(0, outer.lastIndexOf(':')) ?? '') : uri.host;
+    final port = usesOuterEndpoint
         ? (outer == null ? 0 : int.parse(outer.substring(outer.lastIndexOf(':') + 1)))
         : uri.port;
 
@@ -95,7 +97,7 @@ class AetherProfile {
     if (!_transports.contains(transport)) throw FormatException('انتقال Aether معتبر نیست: $transport');
     if (!{'off', 'chain'}.contains(psiphon)) throw FormatException('حالت Psiphon معتبر نیست: $psiphon');
     if (!_psiphonModes.contains(psiphonMode)) throw FormatException('روش Psiphon معتبر نیست: $psiphonMode');
-    if (psiphon != 'off' && !{'masque', 'mim'}.contains(protocol)) {
+    if (psiphon != 'off' && !{'masque', 'mim', 'wg-over-masque'}.contains(protocol)) {
       throw const FormatException('برای این حالت Psiphon، پروتکل MASQUE یا MIM لازم است.');
     }
 
