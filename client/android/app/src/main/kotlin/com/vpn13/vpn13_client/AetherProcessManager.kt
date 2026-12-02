@@ -10,6 +10,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /**
@@ -160,18 +161,29 @@ object AetherProcessManager {
         }
 
         val startupStartedAt = SystemClock.elapsedRealtime()
+        val processLaunchAt = startupStartedAt
         val started = builder.start()
+        val processStartedAt = SystemClock.elapsedRealtime()
         process = started
-        Log.i(TAG, "Aether process started; waiting for SOCKS readiness; Psiphon mode=$psiphon")
+        Log.i(TAG, "TIMING process_spawn_ms=${processStartedAt - processLaunchAt} mode=$psiphon protocol=$protocol transport=$transport scan=$scan")
         val psiphonReady = AtomicBoolean(psiphon != "chain")
+        val psiphonReadyAt = AtomicLong(if (psiphon == "chain") 0L else processStartedAt)
+        val firstOutputAt = AtomicLong(0L)
         val lastOutput = java.util.concurrent.atomic.AtomicReference("")
         thread(name = "vpn13-aether-output", isDaemon = true) {
             try {
                 started.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { line ->
+                        val outputAt = SystemClock.elapsedRealtime()
+                        if (firstOutputAt.compareAndSet(0L, outputAt)) {
+                            Log.i(TAG, "TIMING first_core_output_ms=${outputAt - processStartedAt}")
+                        }
                         lastOutput.set((lastOutput.get() + "\n" + line).takeLast(1800))
                         Log.i(TAG, line)
-                        if (line.contains("psiphon is ready", ignoreCase = true)) psiphonReady.set(true)
+                        if (line.contains("psiphon is ready", ignoreCase = true) && psiphonReady.compareAndSet(false, true)) {
+                            psiphonReadyAt.set(outputAt)
+                            Log.i(TAG, "TIMING psiphon_ready_ms=${outputAt - processStartedAt} total_ms=${outputAt - startupStartedAt}")
+                        }
                         onOutput(line)
                     }
                 }
@@ -186,8 +198,9 @@ object AetherProcessManager {
             }
         }
 
-        val listenerPort = if (psiphon == "chain") SOCKS_PORT else SOCKS_PORT
+        val listenerPort = SOCKS_PORT
         val deadline = System.currentTimeMillis() + if (pingOnly) 60_000L else START_TIMEOUT_MS
+        var socksReadyAt = 0L
         while (System.currentTimeMillis() < deadline) {
             // Check the child process before checking the shared reference. The output-reader
             // thread clears that reference after EOF; checking it first masked real startup
@@ -203,13 +216,20 @@ object AetherProcessManager {
             }
             if (process !== started) error("راه‌اندازی Aether به درخواست قطع اتصال لغو شد.")
             val ready = answersSocks(listenerPort)
+            val checkAt = SystemClock.elapsedRealtime()
+            if (ready && socksReadyAt == 0L) {
+                socksReadyAt = checkAt
+                Log.i(TAG, "TIMING socks_ready_ms=${checkAt - processStartedAt} total_ms=${checkAt - startupStartedAt}")
+            }
             if (ready && psiphonReady.get()) {
-                Log.i(TAG, "Aether tunnel became ready in ${SystemClock.elapsedRealtime() - startupStartedAt} ms")
+                val psiphonElapsed = psiphonReadyAt.get().takeIf { it > 0L }?.minus(processStartedAt) ?: 0L
+                Log.i(TAG, "TIMING tunnel_ready_ms=${checkAt - startupStartedAt} socks_ms=${socksReadyAt - processStartedAt} psiphon_ms=$psiphonElapsed")
                 return
             }
             // Poll promptly without spending a large fraction of startup time in socket timeouts.
             Thread.sleep(150)
         }
+        Log.e(TAG, "TIMING startup_timeout_ms=${SystemClock.elapsedRealtime() - startupStartedAt} socks_ready=${socksReadyAt > 0L} psiphon_ready=${psiphonReady.get()}")
         stop()
         error("مهلت آماده‌شدن تونل Aether تمام شد.")
     }
