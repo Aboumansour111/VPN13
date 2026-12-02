@@ -97,9 +97,13 @@ object AetherProcessManager {
         }
 
         val workDir = File(context.filesDir, "aether").apply { mkdirs() }
-        // Each Aether process gets an isolated Psiphon datastore. Reusing one DB while an
-        // older process is shutting down can leave SQLite locked during network/profile switches.
-        val psiphonDir = File(workDir, "psiphon-session-${System.currentTimeMillis()}-${Thread.currentThread().id}").apply { mkdirs() }
+        // Reuse Psiphon's local datastore between sessions so it can retain its
+        // server/connection state instead of starting from an empty database every time.
+        // start() stops and waits for the previous child before launching a new one,
+        // so this directory is never intentionally shared by concurrent Aether processes.
+        val psiphonDir = File(workDir, "psiphon-data").apply { mkdirs() }
+        val reusedPsiphonStore = File(psiphonDir, "psiphon.dat").exists()
+        DiagnosticsStore.record(context, "psiphon_datastore", "reused=$reusedPsiphonStore")
         val psiphonConfig = File(workDir, "psiphon-overlay.json").apply {
             writeText("""{"DNSResolverAlternateServers":["1.1.1.1","1.0.0.1","8.8.8.8","8.8.4.4"]}""")
         }
