@@ -31,6 +31,9 @@ object AetherProcessManager {
     private const val START_TIMEOUT_MS = 180_000L
 
     @Volatile private var process: Process? = null
+    // True only while the VPN service owns the Aether process. Ping probes must
+    // never spawn a second Aether process during this session.
+    @Volatile private var sessionActive = false
 
     @Synchronized
     fun start(
@@ -40,7 +43,11 @@ object AetherProcessManager {
         onExit: (Int) -> Unit = {},
         pingOnly: Boolean = false,
     ) {
-        stop()
+        // start() is synchronized, so a concurrent measurePing() cannot race
+        // this replacement. Stop only the previous child; set ownership once the
+        // new process has actually been spawned.
+        stopProcess()
+        sessionActive = false
         require(Build.VERSION.SDK_INT >= 29) { "هسته Aether به اندروید ۱۰ یا بالاتر نیاز دارد." }
         val uri = Uri.parse(source)
         require(uri.scheme.equals("aether", ignoreCase = true)) { "لینک Aether معتبر نیست." }
@@ -165,8 +172,9 @@ object AetherProcessManager {
         val started = builder.start()
         val processStartedAt = SystemClock.elapsedRealtime()
         process = started
-        DiagnosticsStore.record(context, "aether_process_spawn", "duration_ms=${processStartedAt - processLaunchAt} psiphon=$psiphon protocol=$protocol transport=$transport scan=$scan")
-        Log.i(TAG, "TIMING process_spawn_ms=${processStartedAt - processLaunchAt} mode=$psiphon protocol=$protocol transport=$transport scan=$scan")
+        sessionActive = !pingOnly
+        DiagnosticsStore.record(context, "aether_process_spawn", "duration_ms=${processStartedAt - processLaunchAt} psiphon=$psiphon protocol=$protocol transport=$transport scan=$scan ping_only=$pingOnly session_active=$sessionActive")
+        Log.i(TAG, "TIMING process_spawn_ms=${processStartedAt - processLaunchAt} mode=$psiphon protocol=$protocol transport=$transport scan=$scan ping_only=$pingOnly session_active=$sessionActive")
         val psiphonReady = AtomicBoolean(psiphon != "chain")
         val psiphonReadyAt = AtomicLong(if (psiphon == "chain") 0L else processStartedAt)
         val firstOutputAt = AtomicLong(0L)
@@ -194,6 +202,8 @@ object AetherProcessManager {
                 Log.w(TAG, "Aether output stream closed", error)
             } finally {
                 val exitCode = try { started.waitFor() } catch (_: InterruptedException) { -1 }
+                DiagnosticsStore.record(context, "aether_process_exit", "exit_code=$exitCode ping_only=$pingOnly session_active=$sessionActive")
+                Log.w(TAG, "Aether process exited; exit_code=$exitCode ping_only=$pingOnly session_active=$sessionActive")
                 if (process === started) {
                     process = null
                     onExit(exitCode)
@@ -255,6 +265,12 @@ object AetherProcessManager {
 
     @Synchronized
     fun stop() {
+        sessionActive = false
+        stopProcess()
+    }
+
+    /** Stops the child process without changing who owns the current session. */
+    private fun stopProcess() {
         val current = process ?: return
         process = null
         try {
@@ -271,6 +287,7 @@ object AetherProcessManager {
 
     /** Cancels an in-progress Aether startup without blocking the service command thread. */
     fun cancelStart() {
+        sessionActive = false
         val current = process ?: return
         process = null
         try { current.destroy() } catch (_: Exception) {}
@@ -290,15 +307,26 @@ object AetherProcessManager {
      */
     @Synchronized
     fun measurePing(context: Context, source: String): Int {
-        if (!isRunning()) {
-            start(context, source, pingOnly = true)
-            try {
-                return probeSocks(SOCKS_PORT)
-            } finally {
-                stop()
+        if (sessionActive) {
+            // During a VPN session, a ping is strictly observational: it may use
+            // the session-owned SOCKS listener, but must never launch a replacement.
+            if (!isRunning()) {
+                DiagnosticsStore.record(context, "aether_ping_skipped", "reason=session_process_not_running")
+                Log.w(TAG, "Skipping Aether ping: VPN session owns the process but it is not running")
+                error("فرایند اصلی Aether فعال نیست؛ برای جلوگیری از اجرای هم‌زمان، پینگ جدید اجرا نشد.")
             }
+            DiagnosticsStore.record(context, "aether_ping_reused_session")
+            return probeSocks(SOCKS_PORT)
         }
-        return probeSocks(SOCKS_PORT)
+
+        // A temporary Aether process is permitted only when no VPN session owns it.
+        DiagnosticsStore.record(context, "aether_ping_temporary_start")
+        start(context, source, pingOnly = true)
+        try {
+            return probeSocks(SOCKS_PORT)
+        } finally {
+            stop()
+        }
     }
 
     private fun probeSocks(port: Int): Int {
