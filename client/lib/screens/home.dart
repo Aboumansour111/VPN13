@@ -1048,6 +1048,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ));
   }
 
+  Future<void> _shareDiagnostics() async {
+    try {
+      await NativeXray.shareDiagnostics();
+    } catch (e) {
+      if (mounted) message('ساخت گزارش عیب‌یابی ناموفق بود: $e');
+    }
+  }
+
   Future<void> _saveDnsAddress() async {
     final value = _dnsDraft.trim();
     final parsedIp = InternetAddress.tryParse(value);
@@ -1132,8 +1140,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       SizedBox(height: 12), OutlinedButton.icon(onPressed: _chooseExcludedApps, icon: Icon(Icons.apps_rounded), label: Text('انتخاب برنامه‌ها (${excludedApps.length})'), style: OutlinedButton.styleFrom(minimumSize: Size.fromHeight(48))),
       if (excludedApps.isNotEmpty) ...[SizedBox(height: 8), Text(excludedApps.map((p) => installedApps.firstWhere((a) => a['package'] == p, orElse: () => {'label': p})['label']).join('، '), style: TextStyle(fontSize: 12, color: _tone(Color(0xFF71808A))))],
     ]))),
+    SizedBox(height: 12),
+    _EntranceMotion(delay: Duration(milliseconds: 300), child: Container(
+      padding: EdgeInsets.all(16),
+      decoration: BoxDecoration(color: _tone(Color(0xFFFFFFFF)), borderRadius: BorderRadius.circular(20), border: Border.all(color: _tone(Color(0xFFE9EAF2)))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.bug_report_outlined, color: _tone(Color(0xFF167D86))),
+          SizedBox(width: 8),
+          Text('عیب‌یابی اتصال', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _tone(Color(0xFF142A30)))),
+        ]),
+        SizedBox(height: 7),
+        Text('زمان‌بندی مراحل Xray، Aether و Psiphon برای بررسی کندی اتصال ثبت می‌شود. گزارش شامل کانفیگ، آدرس سرور یا رمز ورود نیست.', style: TextStyle(fontSize: 11, height: 1.6, color: _tone(Color(0xFF71808A)))),
+        SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _shareDiagnostics,
+            icon: Icon(Icons.share_rounded),
+            label: Text('ارسال گزارش عیب‌یابی'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _tone(Color(0xFF167D86)),
+              side: BorderSide(color: _tone(Color(0xFFDCE7E8))),
+              minimumSize: Size.fromHeight(48),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+          ),
+        ),
+      ]),
+    )),
     SizedBox(height: 14),
-    _EntranceMotion(delay: Duration(milliseconds: 310), child: Text('برای اعمال DNS و فهرست استثناها، اتصال فعلی را قطع و دوباره وصل کنید.', textAlign: TextAlign.center, style: TextStyle(color: _tone(Color(0xFF71808A)), fontSize: 11))),
+    _EntranceMotion(delay: Duration(milliseconds: 370), child: Text('برای اعمال DNS و فهرست استثناها، اتصال فعلی را قطع و دوباره وصل کنید.', textAlign: TextAlign.center, style: TextStyle(color: _tone(Color(0xFF71808A)), fontSize: 11))),
   ]);
 
 
