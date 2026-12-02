@@ -42,6 +42,7 @@ object AetherProcessManager {
         onOutput: (String) -> Unit = {},
         onExit: (Int) -> Unit = {},
         pingOnly: Boolean = false,
+        startupTimeoutMs: Long = START_TIMEOUT_MS,
     ) {
         // start() is synchronized, so a concurrent measurePing() cannot race
         // this replacement. Stop only the previous child; set ownership once the
@@ -230,7 +231,7 @@ object AetherProcessManager {
         }
 
         val listenerPort = SOCKS_PORT
-        val deadline = System.currentTimeMillis() + if (pingOnly) 60_000L else START_TIMEOUT_MS
+        val deadline = System.currentTimeMillis() + if (pingOnly) 60_000L else startupTimeoutMs
         var socksReadyAt = 0L
         while (System.currentTimeMillis() < deadline) {
             // Check the child process before checking the shared reference. The output-reader

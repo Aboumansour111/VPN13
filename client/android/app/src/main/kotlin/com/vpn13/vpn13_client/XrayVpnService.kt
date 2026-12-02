@@ -320,6 +320,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                         }
                     }
                 },
+                startupTimeoutMs = 60_000L,
             )
             ensureCurrentOperation(generation)
 
