@@ -206,7 +206,7 @@ object AetherProcessManager {
                         if (signal != null) {
                             // Store only a coarse signal category, never raw daemon output
                             // that could contain endpoint or profile details.
-                            DiagnosticsStore.record(context, "aether_runtime_signal", "signal=$signal elapsed_ms=\${outputAt - processStartedAt}")
+                            DiagnosticsStore.record(context, "aether_runtime_signal", "signal=$signal elapsed_ms=${outputAt - processStartedAt}")
                         }
                         if (line.contains("psiphon is ready", ignoreCase = true) && psiphonReady.compareAndSet(false, true)) {
                             psiphonReadyAt.set(outputAt)

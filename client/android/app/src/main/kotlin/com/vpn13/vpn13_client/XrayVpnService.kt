@@ -254,7 +254,9 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 return
             }
 
-            stopCoreAndTunnel()
+            if (warmStandby || AetherProcessManager.isRunning() || controller != null || tunnel != null) {
+                stopCoreAndTunnel()
+            }
             ensureCurrentOperation(generation)
             activeConfig = config
             activeAetherLink = aetherLink
@@ -278,7 +280,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             DiagnosticsStore.record(
                 applicationContext,
                 "preconnect_interface_ready",
-                "duration_ms=\${android.os.SystemClock.elapsedRealtime() - interfaceStartedAt}",
+                "duration_ms=${android.os.SystemClock.elapsedRealtime() - interfaceStartedAt}",
             )
 
             Seq.setContext(applicationContext)
@@ -291,7 +293,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             DiagnosticsStore.record(
                 applicationContext,
                 "preconnect_xray_ready",
-                "duration_ms=\${android.os.SystemClock.elapsedRealtime() - xrayStartedAt}",
+                "duration_ms=${android.os.SystemClock.elapsedRealtime() - xrayStartedAt}",
             )
             ensureCurrentOperation(generation)
 
@@ -326,7 +328,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             DiagnosticsStore.record(
                 applicationContext,
                 "preconnect_ready",
-                "total_ms=\${android.os.SystemClock.elapsedRealtime() - startedAt} aether_running=true routes=none",
+                "total_ms=${android.os.SystemClock.elapsedRealtime() - startedAt} aether_running=true routes=none",
             )
             publish("disconnected", "آماده‌باش فعال است؛ اتصال سریع آماده است")
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
@@ -335,7 +337,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             DiagnosticsStore.record(
                 applicationContext,
                 "preconnect_failed",
-                "total_ms=\${android.os.SystemClock.elapsedRealtime() - startedAt} error_class=\${error.javaClass.simpleName}",
+                "total_ms=${android.os.SystemClock.elapsedRealtime() - startedAt} error_class=${error.javaClass.simpleName}",
             )
             android.util.Log.w("VPN13-Startup", "Aether preconnect failed", error)
             stopCoreAndTunnel()
