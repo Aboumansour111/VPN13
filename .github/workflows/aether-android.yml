@@ -125,33 +125,6 @@ jobs:
           grep -n -A2 -B2 'flutterEmbedding' android/app/src/main/AndroidManifest.xml
           grep -n 'android:name=' android/app/src/main/AndroidManifest.xml
 
-      - name: Prepare persistent Android release signing
-        if: github.event_name != 'pull_request'
-        working-directory: client
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "::error::Missing GitHub Actions secret: $name"
-              exit 1
-            fi
-          done
-          install -d android/app
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/vpn13-release.jks
-          chmod 600 android/app/vpn13-release.jks
-          {
-            echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/client/android/app/vpn13-release.jks"
-            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
-            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
-            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
-
       - name: Build ARM64 APK
         working-directory: client
         # Increase both Android versionName and versionCode on every workflow run.
