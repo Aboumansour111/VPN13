@@ -17,11 +17,15 @@ import go.Seq
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 class XrayVpnService : VpnService(), CoreCallbackHandler {
     @Volatile private var tunnel: ParcelFileDescriptor? = null
     @Volatile private var controller: CoreController? = null
     private val worker = Executors.newSingleThreadExecutor()
+    // Teardown must never queue behind Aether/Psiphon startup on the connection worker.
+    private val stopWorker = Executors.newSingleThreadExecutor()
+    private val operationGeneration = AtomicLong(0L)
     private val statsWorker = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var statsTask: ScheduledFuture<*>? = null
     @Volatile private var lastUploadSample = 0L
@@ -43,9 +47,11 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 return START_NOT_STICKY
             }
             ACTION_STOP -> {
+                // Invalidate any in-flight startup and kill its child immediately.
+                operationGeneration.incrementAndGet()
                 AetherProcessManager.cancelStart()
                 publish("disconnecting", "در حال قطع اتصال")
-                worker.execute {
+                stopWorker.execute {
                     stopCoreAndTunnel()
                     mainHandler.post {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -71,16 +77,18 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 val dnsAddress = intent.getStringExtra(EXTRA_DNS)?.takeIf { it.isNotBlank() } ?: "1.1.1.1"
                 val excludedApps = intent.getStringArrayListExtra(EXTRA_EXCLUDED_APPS) ?: arrayListOf()
                 val aetherLink = intent.getStringExtra(EXTRA_AETHER_LINK)
-                worker.execute { startTunnel(config, dnsAddress, excludedApps, aetherLink) }
+                val generation = operationGeneration.incrementAndGet()
+                worker.execute { startTunnel(config, dnsAddress, excludedApps, aetherLink, generation) }
                 return START_NOT_STICKY
             }
             else -> return START_NOT_STICKY
         }
     }
 
-    private fun startTunnel(config: String, dnsAddress: String, excludedApps: List<String>, aetherLink: String?) {
+    private fun startTunnel(config: String, dnsAddress: String, excludedApps: List<String>, aetherLink: String?, generation: Long) {
         try {
             stopCoreAndTunnel()
+            ensureCurrentOperation(generation)
             publish("connecting", if (aetherLink.isNullOrBlank()) "در حال راه‌اندازی هسته Xray" else "در حال راه‌اندازی هسته‌های Xray و Aether")
             val builder = Builder()
                 .setSession(profileName)
@@ -98,6 +106,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             val established = builder.establish()
                 ?: throw IllegalStateException("Android did not establish the VPN interface")
             tunnel = established
+            ensureCurrentOperation(generation)
 
             Seq.setContext(applicationContext)
             // Let Xray generate and retain its own cryptographically random
@@ -110,6 +119,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             if (!core.isRunning) {
                 throw IllegalStateException("Xray core did not enter running state")
             }
+            ensureCurrentOperation(generation)
             if (!aetherLink.isNullOrBlank()) {
                 publish("connecting", "در حال اتصال هسته Aether و زنجیره Psiphon")
                 AetherProcessManager.start(
@@ -133,13 +143,23 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                     },
                 )
             }
+            ensureCurrentOperation(generation)
             startStatsPolling(core)
             publish("connected", if (aetherLink.isNullOrBlank()) "هسته Xray فعال شد" else "هسته‌های Xray و Aether فعال شدند")
         } catch (error: Exception) {
-            publish("error", error.message ?: error.javaClass.simpleName)
-            stopCoreAndTunnel()
-            stopSelf()
+            if (operationGeneration.get() == generation) {
+                publish("error", error.message ?: error.javaClass.simpleName)
+                stopCoreAndTunnel()
+                stopSelf()
+            } else {
+                // A user-requested stop superseded this startup; do not overwrite its state.
+                stopCoreAndTunnel()
+            }
         }
+    }
+
+    private fun ensureCurrentOperation(generation: Long) {
+        check(operationGeneration.get() == generation) { "راه‌اندازی به درخواست کاربر لغو شد." }
     }
 
     private fun stopCoreAndTunnel() {
