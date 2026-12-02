@@ -102,7 +102,7 @@ object AetherProcessManager {
         // start() stops and waits for the previous child before launching a new one,
         // so this directory is never intentionally shared by concurrent Aether processes.
         val psiphonDir = File(workDir, "psiphon-data").apply { mkdirs() }
-        val reusedPsiphonStore = File(psiphonDir, "psiphon.dat").exists()
+        val reusedPsiphonStore = psiphonDir.list()?.isNotEmpty() == true
         DiagnosticsStore.record(context, "psiphon_datastore", "reused=$reusedPsiphonStore")
         val psiphonConfig = File(workDir, "psiphon-overlay.json").apply {
             writeText("""{"DNSResolverAlternateServers":["1.1.1.1","1.0.0.1","8.8.8.8","8.8.4.4"]}""")
