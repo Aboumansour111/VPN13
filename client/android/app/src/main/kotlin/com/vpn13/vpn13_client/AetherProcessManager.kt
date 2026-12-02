@@ -162,7 +162,7 @@ object AetherProcessManager {
         val startupStartedAt = SystemClock.elapsedRealtime()
         val started = builder.start()
         process = started
-        Log.i(TAG, "Aether process started; waiting for SOCKS${if (psiphon == \"chain\") \" and Psiphon\" else \"\"} readiness")
+        Log.i(TAG, "Aether process started; waiting for SOCKS readiness; Psiphon mode=$psiphon")
         val psiphonReady = AtomicBoolean(psiphon != "chain")
         val lastOutput = java.util.concurrent.atomic.AtomicReference("")
         thread(name = "vpn13-aether-output", isDaemon = true) {
