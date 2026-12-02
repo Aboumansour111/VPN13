@@ -490,6 +490,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
     _preconnectAttemptedForId = server.id;
+    setState(() => status = _VpnStatus.connecting);
     try {
       final config = EngineRouter.toXrayConfiguration(server.config, remoteDns: dnsAddress);
       final started = await NativeXray.preconnect(
@@ -499,9 +500,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         excludedApps: excludedApps.toList(),
         aetherLink: server.config,
       );
-      if (!started) _preconnectAttemptedForId = null;
+      if (!started) {
+        _preconnectAttemptedForId = null;
+        if (mounted && status == _VpnStatus.connecting) {
+          setState(() => status = _VpnStatus.disconnected);
+        }
+      }
     } catch (_) {
       _preconnectAttemptedForId = null;
+      if (mounted && status == _VpnStatus.connecting) {
+        setState(() => status = _VpnStatus.disconnected);
+      }
       // Preconnect is opportunistic; the normal manual connect flow remains available.
     }
   }

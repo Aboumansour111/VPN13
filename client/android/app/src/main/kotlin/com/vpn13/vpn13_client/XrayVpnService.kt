@@ -59,9 +59,12 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                     return START_NOT_STICKY
                 }
                 if (currentState in setOf("connecting", "connected", "disconnecting")) {
+                    publish(currentState, currentMessage)
                     return START_NOT_STICKY
                 }
                 if (warmStandby && warmAetherLink == aetherLink && AetherProcessManager.isRunning()) {
+                    publish("disconnected", "آماده‌باش فعال است؛ اتصال سریع آماده است")
+                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
                     return START_NOT_STICKY
                 }
                 profileName = intent.getStringExtra(EXTRA_PROFILE_NAME)?.takeIf { it.isNotBlank() } ?: "VPN13"
