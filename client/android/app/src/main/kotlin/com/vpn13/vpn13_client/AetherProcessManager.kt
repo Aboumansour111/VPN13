@@ -125,12 +125,16 @@ object AetherProcessManager {
         }
         val peerHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
         val ownPort = if (psiphon == "chain") CORE_PORT else SOCKS_PORT
+        // GOOL's outer hop is a MASQUE endpoint. The CLI has a dedicated
+        // --wiw-outer option for it; --peer is only for MASQUE/WireGuard peers
+        // and does not correctly pin the outer hop of a WireGuard-over-MASQUE profile.
+        val peerOption = if (isWgOverMasque) "--wiw-outer" else "--peer"
         val args = mutableListOf(
             "--bind", "127.0.0.1:$ownPort",
             "--protocol", protocol,
             "--scan", scan,
             "--ip", ip,
-            "--peer", "$peerHost:$port",
+            peerOption, "$peerHost:$port",
             "--quick-reconnect",
             // The upstream default is 10s. Five seconds keeps the data-plane
             // validation in place while avoiding an unnecessarily long first handshake.
