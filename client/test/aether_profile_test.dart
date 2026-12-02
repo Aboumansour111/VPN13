@@ -58,6 +58,25 @@ void main() {
     expect(profile.toNativeMap()['inner'], '162.159.198.184:443');
   });
 
+  test('parses wg-over-masque with outer endpoint and Psiphon chain', () {
+    final profile = AetherProfile.parse(
+      'aether://?protocol=wg-over-masque&scan=turbo&ip=v4&transport=h2&outer=162.159.198.86%3A443&psiphon=chain&psiphon_mode=auto&region=DK#wireguard',
+    );
+
+    expect(profile.protocol, 'wg-over-masque');
+    expect(profile.server, '162.159.198.86');
+    expect(profile.port, 443);
+    expect(profile.outer, '162.159.198.86:443');
+    expect(profile.scan, 'turbo');
+    expect(profile.ipVersion, 'v4');
+    expect(profile.transport, 'h2');
+    expect(profile.psiphon, 'chain');
+    expect(profile.psiphonMode, 'auto');
+    expect(profile.region, 'DK');
+    expect(profile.name, 'wireguard');
+    expect(profile.toNativeMap()['outer'], '162.159.198.86:443');
+  });
+
   test('rejects MIM links missing one peer', () {
     expect(
       () => AetherProfile.parse(
