@@ -87,9 +87,11 @@ class MainActivity : FlutterActivity() {
                         if (link.isNullOrBlank()) {
                             result.error("INVALID_PROFILE", "Aether link is empty", null)
                         } else {
+                            // Capture ownership on the platform thread before the ping is queued;
+                            // the VPN may stop while this task waits in the executor.
+                            val sessionExpected = XrayVpnService.isSessionActive()
                             pingExecutor.execute {
                                 try {
-                                    val sessionExpected = XrayVpnService.isSessionActive()
                                     val delay = AetherProcessManager.measurePing(applicationContext, link, sessionExpected)
                                     mainHandler.post { result.success(delay) }
                                 } catch (error: Exception) {
