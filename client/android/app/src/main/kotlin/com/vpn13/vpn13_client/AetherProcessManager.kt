@@ -313,12 +313,12 @@ object AetherProcessManager {
      * launch a temporary direct-dial instance, probe it, and always stop it.
      */
     @Synchronized
-    fun measurePing(context: Context, source: String): Int {
-        if (sessionActive) {
+    fun measurePing(context: Context, source: String, sessionExpected: Boolean = false): Int {
+        if (sessionExpected || sessionActive) {
             // During a VPN session, a ping is strictly observational: it may use
             // the session-owned SOCKS listener, but must never launch a replacement.
             if (!isRunning()) {
-                DiagnosticsStore.record(context, "aether_ping_skipped", "reason=session_process_not_running")
+                DiagnosticsStore.record(context, "aether_ping_skipped", "reason=session_process_not_running expected=$sessionExpected owned=$sessionActive")
                 Log.w(TAG, "Skipping Aether ping: VPN session owns the process but it is not running")
                 error("فرایند اصلی Aether فعال نیست؛ برای جلوگیری از اجرای هم‌زمان، پینگ جدید اجرا نشد.")
             }
