@@ -127,7 +127,9 @@ jobs:
 
       - name: Build ARM64 APK
         working-directory: client
-        run: flutter build apk --release --target-platform android-arm64 --ignore-deprecation
+        # Keep versionName at 1.1.0, but make Android versionCode strictly increase
+        # from the existing 2012 baseline on every workflow run.
+        run: flutter build apk --release --target-platform android-arm64 --build-number "$((2012 + GITHUB_RUN_NUMBER))" --ignore-deprecation
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
