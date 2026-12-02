@@ -433,6 +433,8 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         fun updateAppVisibility(foreground: Boolean) {
             instance?.updateUiVisibility(foreground)
         }
+
+        fun isSessionActive(): Boolean = currentState in setOf("connecting", "connected", "disconnecting")
         const val EXTRA_CONFIG = "xray_config"
         const val EXTRA_AETHER_LINK = "aether_link"
         const val EXTRA_PROFILE_NAME = "profile_name"
