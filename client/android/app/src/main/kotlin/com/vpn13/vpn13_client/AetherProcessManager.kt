@@ -62,12 +62,17 @@ object AetherProcessManager {
         }
         val requestedProtocol = query["protocol"]?.takeIf { it.isNotBlank() } ?: "masque"
         val isMim = requestedProtocol == "mim"
-        val outer = if (isMim) endpoint("outer") ?: error("آدرس outer برای MIM مشخص نیست.") else null
+        // wg-over-masque profiles carry their reachable endpoint in the outer
+        // query parameter rather than in the URI authority.
+        val isWgOverMasque = requestedProtocol == "wg-over-masque"
+        val outer = if (isMim || isWgOverMasque) {
+            endpoint("outer") ?: error("آدرس outer برای پروتکل انتخاب‌شده مشخص نیست.")
+        } else null
         val inner = if (isMim) endpoint("inner") ?: error("آدرس inner برای MIM مشخص نیست.") else null
-        val host = if (isMim) outer!!.first else uri.host?.takeIf { it.isNotBlank() } ?: error("آدرس سرور Aether مشخص نیست.")
-        val port = if (isMim) outer!!.second else uri.port.takeIf { it in 1..65535 } ?: error("پورت سرور Aether معتبر نیست.")
+        val host = if (isMim || isWgOverMasque) outer!!.first else uri.host?.takeIf { it.isNotBlank() } ?: error("آدرس سرور Aether مشخص نیست.")
+        val port = if (isMim || isWgOverMasque) outer!!.second else uri.port.takeIf { it in 1..65535 } ?: error("پورت سرور Aether معتبر نیست.")
         fun option(name: String, default: String) = query[name]?.takeIf { it.isNotBlank() } ?: default
-        val protocol = if (requestedProtocol == "wireguard") "wg" else requestedProtocol
+        val protocol = if (requestedProtocol == "wireguard" || isWgOverMasque) "wg" else requestedProtocol
         val scan = option("scan", "balanced")
         val ip = option("ip", "both")
         val transport = option("transport", "auto")
@@ -135,7 +140,7 @@ object AetherProcessManager {
         // A one-shot latency probe runs Aether directly, without the Xray
         // upstream listener that is only available during a normal VPN session.
         if (!pingOnly) args += listOf("--upstream", "socks5://127.0.0.1:$UPSTREAM_PORT")
-        if (protocol in setOf("masque", "mim") && transport == "h2") args += "--h2"
+        if ((protocol in setOf("masque", "mim") || isWgOverMasque) && transport == "h2") args += "--h2"
         if (isMim) {
             args.remove("--peer")
             args.remove("$peerHost:$port")
