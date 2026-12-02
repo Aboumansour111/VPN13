@@ -86,6 +86,8 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
     }
 
     private fun startTunnel(config: String, dnsAddress: String, excludedApps: List<String>, aetherLink: String?, generation: Long) {
+        val startupAt = android.os.SystemClock.elapsedRealtime()
+        android.util.Log.i("VPN13-Startup", "TIMING connection_start aether=${!aetherLink.isNullOrBlank()}")
         try {
             stopCoreAndTunnel()
             ensureCurrentOperation(generation)
@@ -103,9 +105,11 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 try { builder.addDisallowedApplication(app) } catch (_: Exception) { /* app may have been uninstalled */ }
             }
 
+            val establishStartedAt = android.os.SystemClock.elapsedRealtime()
             val established = builder.establish()
                 ?: throw IllegalStateException("Android did not establish the VPN interface")
             tunnel = established
+            android.util.Log.i("VPN13-Startup", "TIMING vpn_interface_ms=${android.os.SystemClock.elapsedRealtime() - establishStartedAt}")
             ensureCurrentOperation(generation)
 
             Seq.setContext(applicationContext)
@@ -114,7 +118,9 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             Libv2ray.initCoreEnv(filesDir.absolutePath, "")
             val core = Libv2ray.newCoreController(this)
             controller = core
+            val xrayStartedAt = android.os.SystemClock.elapsedRealtime()
             core.startLoop(config, established.fd)
+            android.util.Log.i("VPN13-Startup", "TIMING xray_start_ms=${android.os.SystemClock.elapsedRealtime() - xrayStartedAt} total_ms=${android.os.SystemClock.elapsedRealtime() - startupAt}")
 
             if (!core.isRunning) {
                 throw IllegalStateException("Xray core did not enter running state")
@@ -122,6 +128,8 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             ensureCurrentOperation(generation)
             if (!aetherLink.isNullOrBlank()) {
                 publish("connecting", "در حال اتصال هسته Aether و زنجیره Psiphon")
+                val aetherStartedAt = android.os.SystemClock.elapsedRealtime()
+                android.util.Log.i("VPN13-Startup", "TIMING aether_start_begin total_ms=${aetherStartedAt - startupAt}")
                 AetherProcessManager.start(
                     applicationContext,
                     aetherLink,
@@ -142,11 +150,14 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                         }
                     },
                 )
+                android.util.Log.i("VPN13-Startup", "TIMING aether_start_complete_ms=${android.os.SystemClock.elapsedRealtime() - aetherStartedAt}")
             }
             ensureCurrentOperation(generation)
             startStatsPolling(core)
+            android.util.Log.i("VPN13-Startup", "TIMING connection_ready_total_ms=${android.os.SystemClock.elapsedRealtime() - startupAt}")
             publish("connected", if (aetherLink.isNullOrBlank()) "هسته Xray فعال شد" else "هسته‌های Xray و Aether فعال شدند")
         } catch (error: Exception) {
+            android.util.Log.e("VPN13-Startup", "TIMING connection_failed_total_ms=${android.os.SystemClock.elapsedRealtime() - startupAt} error=${error.message}", error)
             if (operationGeneration.get() == generation) {
                 publish("error", error.message ?: error.javaClass.simpleName)
                 stopCoreAndTunnel()
