@@ -89,7 +89,8 @@ class MainActivity : FlutterActivity() {
                         } else {
                             pingExecutor.execute {
                                 try {
-                                    val delay = AetherProcessManager.measurePing(applicationContext, link)
+                                    val sessionExpected = XrayVpnService.isSessionActive()
+                                    val delay = AetherProcessManager.measurePing(applicationContext, link, sessionExpected)
                                     mainHandler.post { result.success(delay) }
                                 } catch (error: Exception) {
                                     mainHandler.post {
