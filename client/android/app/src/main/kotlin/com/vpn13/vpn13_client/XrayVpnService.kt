@@ -211,6 +211,8 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             } catch (_: Exception) {
             }
         }
+        stopWorker.shutdown()
+        try { stopWorker.awaitTermination(2, TimeUnit.SECONDS) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
         statsWorker.shutdownNow()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
