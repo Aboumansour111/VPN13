@@ -165,6 +165,7 @@ object AetherProcessManager {
         val started = builder.start()
         val processStartedAt = SystemClock.elapsedRealtime()
         process = started
+        DiagnosticsStore.record(context, "aether_process_spawn", "duration_ms=${processStartedAt - processLaunchAt} psiphon=$psiphon protocol=$protocol transport=$transport scan=$scan")
         Log.i(TAG, "TIMING process_spawn_ms=${processStartedAt - processLaunchAt} mode=$psiphon protocol=$protocol transport=$transport scan=$scan")
         val psiphonReady = AtomicBoolean(psiphon != "chain")
         val psiphonReadyAt = AtomicLong(if (psiphon == "chain") 0L else processStartedAt)
@@ -176,12 +177,14 @@ object AetherProcessManager {
                     lines.forEach { line ->
                         val outputAt = SystemClock.elapsedRealtime()
                         if (firstOutputAt.compareAndSet(0L, outputAt)) {
+                            DiagnosticsStore.record(context, "aether_first_output", "duration_ms=${outputAt - processStartedAt}")
                             Log.i(TAG, "TIMING first_core_output_ms=${outputAt - processStartedAt}")
                         }
                         lastOutput.set((lastOutput.get() + "\n" + line).takeLast(1800))
                         Log.i(TAG, line)
                         if (line.contains("psiphon is ready", ignoreCase = true) && psiphonReady.compareAndSet(false, true)) {
                             psiphonReadyAt.set(outputAt)
+                            DiagnosticsStore.record(context, "psiphon_ready", "duration_ms=${outputAt - processStartedAt}")
                             Log.i(TAG, "TIMING psiphon_ready_ms=${outputAt - processStartedAt} total_ms=${outputAt - startupStartedAt}")
                         }
                         onOutput(line)
@@ -219,16 +222,19 @@ object AetherProcessManager {
             val checkAt = SystemClock.elapsedRealtime()
             if (ready && socksReadyAt == 0L) {
                 socksReadyAt = checkAt
+                DiagnosticsStore.record(context, "aether_socks_ready", "duration_ms=${checkAt - processStartedAt}")
                 Log.i(TAG, "TIMING socks_ready_ms=${checkAt - processStartedAt} total_ms=${checkAt - startupStartedAt}")
             }
             if (ready && psiphonReady.get()) {
                 val psiphonElapsed = psiphonReadyAt.get().takeIf { it > 0L }?.minus(processStartedAt) ?: 0L
+                DiagnosticsStore.record(context, "aether_tunnel_ready", "total_ms=${checkAt - startupStartedAt} socks_ms=${socksReadyAt - processStartedAt} psiphon_ms=$psiphonElapsed")
                 Log.i(TAG, "TIMING tunnel_ready_ms=${checkAt - startupStartedAt} socks_ms=${socksReadyAt - processStartedAt} psiphon_ms=$psiphonElapsed")
                 return
             }
             // Poll promptly without spending a large fraction of startup time in socket timeouts.
             Thread.sleep(150)
         }
+        DiagnosticsStore.record(context, "aether_startup_timeout", "duration_ms=${SystemClock.elapsedRealtime() - startupStartedAt} socks_ready=${socksReadyAt > 0L} psiphon_ready=${psiphonReady.get()}")
         Log.e(TAG, "TIMING startup_timeout_ms=${SystemClock.elapsedRealtime() - startupStartedAt} socks_ready=${socksReadyAt > 0L} psiphon_ready=${psiphonReady.get()}")
         stop()
         error("مهلت آماده‌شدن تونل Aether تمام شد.")
