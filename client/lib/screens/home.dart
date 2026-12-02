@@ -364,7 +364,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   static const _serversCacheKey = 'vpn13_servers_cache_json';
   static const _serversFetchedAtKey = 'vpn13_servers_fetched_at';
-  static const _serversRefreshInterval = Duration(hours: 4);
+  static const _serversRefreshInterval = Duration(hours: 1);
 
   List<ServerItem> _parseServers(String raw) {
     final document = jsonDecode(raw) as Map<String, dynamic>;
