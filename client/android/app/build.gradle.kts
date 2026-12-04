@@ -1,13 +1,26 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val releaseStorePath = System.getenv("ANDROID_KEYSTORE_PATH")
-val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
-val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+// Stable release signing. Values come from environment variables (CI) or an
+// untracked android/key.properties (local). Without them, release builds fall
+// back to the debug key so local builds keep working.
+val keyProperties = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signingValue(env: String, prop: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() }
+        ?: keyProperties.getProperty(prop)?.takeIf { it.isNotBlank() }
+
+val releaseStorePath = signingValue("ANDROID_KEYSTORE_PATH", "storeFile")
+val releaseStorePassword = signingValue("ANDROID_KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = signingValue("ANDROID_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = signingValue("ANDROID_KEY_PASSWORD", "keyPassword")
 val hasReleaseSigning = listOf(
     releaseStorePath,
     releaseStorePassword,
@@ -53,7 +66,10 @@ android {
     signingConfigs {
         if (hasReleaseSigning) {
             create("stableRelease") {
-                storeFile = file(releaseStorePath!!)
+                storeFile = rootProject.file(releaseStorePath!!)
+                if (releaseStorePath.endsWith(".p12") || releaseStorePath.endsWith(".pfx")) {
+                    storeType = "pkcs12"
+                }
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword

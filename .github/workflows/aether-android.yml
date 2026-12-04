@@ -125,11 +125,46 @@ jobs:
           grep -n -A2 -B2 'flutterEmbedding' android/app/src/main/AndroidManifest.xml
           grep -n 'android:name=' android/app/src/main/AndroidManifest.xml
 
+      - name: Decode release keystore
+        shell: bash
+        env:
+          VPN13_KEYSTORE_BASE64: ${{ secrets.VPN13_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VPN13_KEYSTORE_BASE64:-}" ]; then
+            echo "::error::VPN13_KEYSTORE_BASE64 secret is missing; refusing to build an APK with a throwaway debug key."
+            exit 1
+          fi
+          echo "$VPN13_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/vpn13-release.p12"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/vpn13-release.p12" >> "$GITHUB_ENV"
+
       - name: Build ARM64 APK
         working-directory: client
-        # Increase both Android versionName and versionCode on every workflow run.
-        # Run 64 becomes 1.1.1 / 2076; subsequent runs increment both values.
-        run: flutter build apk --release --target-platform android-arm64 --build-name "1.1.$((GITHUB_RUN_NUMBER - 63))" --build-number "$((2012 + GITHUB_RUN_NUMBER))" --ignore-deprecation
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.VPN13_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.VPN13_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.VPN13_KEY_PASSWORD }}
+        # Every run gets a higher versionCode and a new versionName, and is signed
+        # with the same persistent release key so updates install in place.
+        run: |
+          set -euo pipefail
+          BUILD_NAME="1.2.${GITHUB_RUN_NUMBER}"
+          BUILD_NUMBER="$((3000 + GITHUB_RUN_NUMBER))"
+          echo "Building VPN13 ${BUILD_NAME} (${BUILD_NUMBER})"
+          flutter build apk --release --target-platform android-arm64 \
+            --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER" \
+            --dart-define=VPN13_VERSION="$BUILD_NAME" \
+            --ignore-deprecation
+
+      - name: Verify APK signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort | tail -n1)"
+          "$APKSIGNER" verify --print-certs client/build/app/outputs/flutter-apk/app-release.apk | tee "$RUNNER_TEMP/certs.txt"
+          if grep -qi "CN=Android Debug" "$RUNNER_TEMP/certs.txt"; then
+            echo "::error::APK is signed with the debug key"; exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
