@@ -47,6 +47,7 @@ class EngineTest {
         val dnsOut = (c["outbounds"] as List<*>).map { it.asJMap()!! }.first { it["tag"] == "vpn13-dns-out" }
         assertEquals("proxy", dnsOut["streamSettings"].asJMap()!!["sockopt"].asJMap()!!["dialerProxy"])
         assertEquals(listOf("tcp://1.1.1.1"), c["dns"].asJMap()!!["servers"])
+        assertEquals("UseIP", c["dns"].asJMap()!!["queryStrategy"])
     }
 
     @Test fun ssVariants() {
