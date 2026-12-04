@@ -8,7 +8,7 @@ $urls = @(
 )
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$targetDir = Join-Path $repoRoot "client/android/app/libs"
+$targetDir = Join-Path $repoRoot "client/app/libs"
 $targetFile = Join-Path $targetDir "libv2ray.aar"
 
 New-Item -ItemType Directory -Force -Path $targetDir | Out-Null

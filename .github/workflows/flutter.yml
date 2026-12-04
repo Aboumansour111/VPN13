@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        app: [client, admin]
+        app: [admin]
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2

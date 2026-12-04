@@ -1,0 +1,12 @@
+.gradle/
+build/
+local.properties
+key.properties
+*.jks
+*.keystore
+*.p12
+app/libs/*.aar
+app/src/main/jniLibs/
+app/src/main/assets/psiphon_servers.dat
+app/src/main/assets/AETHER-*
+app/src/main/assets/third-party-licenses/

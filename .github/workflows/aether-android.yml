@@ -1,9 +1,10 @@
-name: Aether Android ARM64 build
+name: Aether Android ARM64 build (native Kotlin)
 
 on:
   push:
     branches:
       - feature/aether-core-port
+      - kotlin-rewrite
   pull_request:
     branches:
       - feature/aether-core-port
@@ -28,17 +29,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: "3.47.0"
-          channel: stable
-          cache: true
-
       - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358
+          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -76,8 +70,8 @@ jobs:
             --output libs-aether/arm64-v8a/THIRD-PARTY-NOTICES.txt
           bash fetch-psiphon-servers.sh
 
-          app_assets="$GITHUB_WORKSPACE/client/android/app/src/main/assets"
-          app_jni="$GITHUB_WORKSPACE/client/android/app/src/main/jniLibs/arm64-v8a"
+          app_assets="$GITHUB_WORKSPACE/client/app/src/main/assets"
+          app_jni="$GITHUB_WORKSPACE/client/app/src/main/jniLibs/arm64-v8a"
           mkdir -p "$app_jni" "$app_assets/third-party-licenses/psiphon"
           install -m 755 libs-aether/arm64-v8a/libaether.so "$app_jni/libaether.so"
           install -m 755 libs-psiphon/arm64-v8a/libpsiphon-tunnel-core.so "$app_jni/libpsiphon-tunnel-core.so"
@@ -91,46 +85,31 @@ jobs:
       - name: Download and verify AndroidLibXrayLite
         shell: bash
         run: |
-          mkdir -p client/android/app/libs
+          mkdir -p client/app/libs
           curl --fail --location --retry 3 \
             "https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.10.31/libv2ray.aar" \
-            --output client/android/app/libs/libv2ray.aar
-          echo "2efdf731b1ed624eb1cb0d5a4d0aa95c0672e89f9702226d1ba2dc90308630b6  client/android/app/libs/libv2ray.aar" | sha256sum --check -
+            --output client/app/libs/libv2ray.aar
+          echo "2efdf731b1ed624eb1cb0d5a4d0aa95c0672e89f9702226d1ba2dc90308630b6  client/app/libs/libv2ray.aar" | sha256sum --check -
 
-      - name: Resolve Flutter dependencies
-        working-directory: client
-        run: flutter pub get
-
-      - name: Verify committed launcher icons
-        working-directory: client
-        # Launcher, themed-icon and notification resources are committed (see
-        # ICON_SETUP.md); flutter_launcher_icons would overwrite the vector layers.
+      - name: Verify committed launcher icons and brand assets
+        working-directory: client/app/src/main/res
         run: |
           for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            test -f android/app/src/main/res/mipmap-$d/ic_launcher.png
-            test -f android/app/src/main/res/mipmap-$d/ic_launcher_round.png
-            test -f android/app/src/main/res/drawable-$d/ic_launcher_foreground.png
+            test -f mipmap-$d/ic_launcher.png
+            test -f mipmap-$d/ic_launcher_round.png
+            test -f drawable-$d/ic_launcher_foreground.png
           done
-          test -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
-          test -f android/app/src/main/res/drawable/ic_launcher_monochrome.xml
-          test -f android/app/src/main/res/drawable/ic_stat_vpn13.xml
+          test -f mipmap-anydpi-v26/ic_launcher.xml
+          test -f drawable/ic_launcher_monochrome.xml
+          test -f drawable/ic_stat_vpn13.xml
+          test -f drawable-nodpi/flag_albayah.png
 
-      - name: Analyze Dart
-        working-directory: client
-        run: flutter analyze
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-      - name: Run tests
+      - name: Unit tests (profile parser / engine router)
         working-directory: client
-        run: flutter test
-
-      - name: Verify Android embedding manifest
-        working-directory: client
-        shell: bash
-        run: |
-          set -euxo pipefail
-          test -f android/app/src/main/AndroidManifest.xml
-          grep -n -A2 -B2 'flutterEmbedding' android/app/src/main/AndroidManifest.xml
-          grep -n 'android:name=' android/app/src/main/AndroidManifest.xml
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
 
       - name: Decode release keystore
         shell: bash
@@ -145,38 +124,38 @@ jobs:
           echo "$VPN13_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/vpn13-release.p12"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/vpn13-release.p12" >> "$GITHUB_ENV"
 
-      - name: Build ARM64 APK
+      - name: Build ARM64 release APK
         working-directory: client
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.VPN13_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.VPN13_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.VPN13_KEY_PASSWORD }}
-        # Every run gets a higher versionCode and a new versionName, and is signed
-        # with the same persistent release key so updates install in place.
+        # Same version scheme as the Flutter build in this workflow: run numbers
+        # keep increasing, so every APK has a higher versionCode and installs
+        # over the previous (Flutter or Kotlin) build signed with the same key.
         run: |
           set -euo pipefail
-          BUILD_NAME="1.2.${GITHUB_RUN_NUMBER}"
-          BUILD_NUMBER="$((3000 + GITHUB_RUN_NUMBER))"
-          echo "Building VPN13 ${BUILD_NAME} (${BUILD_NUMBER})"
-          flutter build apk --release --target-platform android-arm64 \
-            --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER" \
-            --dart-define=VPN13_VERSION="$BUILD_NAME" \
-            --ignore-deprecation
+          export VPN13_VERSION_NAME="1.2.${GITHUB_RUN_NUMBER}"
+          export VPN13_VERSION_CODE="$((3000 + GITHUB_RUN_NUMBER))"
+          echo "Building VPN13 ${VPN13_VERSION_NAME} (${VPN13_VERSION_CODE})"
+          ./gradlew --no-daemon :app:assembleRelease
 
-      - name: Verify APK signature
+      - name: Verify APK signature and native payload
         shell: bash
         run: |
           set -euo pipefail
+          APK=client/app/build/outputs/apk/release/app-release.apk
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort | tail -n1)"
-          "$APKSIGNER" verify --print-certs client/build/app/outputs/flutter-apk/app-release.apk | tee "$RUNNER_TEMP/certs.txt"
+          "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/certs.txt"
           if grep -qi "CN=Android Debug" "$RUNNER_TEMP/certs.txt"; then
             echo "::error::APK is signed with the debug key"; exit 1
           fi
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/(libaether|libpsiphon-tunnel-core|libgojni)\.so"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: VPN13-Aether-arm64
-          path: client/build/app/outputs/flutter-apk/app-release.apk
+          path: client/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
