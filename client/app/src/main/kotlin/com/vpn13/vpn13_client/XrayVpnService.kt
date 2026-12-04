@@ -33,10 +33,6 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
     @Volatile private var lastStatsSampleNanos = 0L
     @Volatile private var profileName = "VPN13"
     @Volatile private var uiForeground = true
-    @Volatile private var warmStandby = false
-    @Volatile private var warmAetherLink: String? = null
-    @Volatile private var activeAetherLink: String? = null
-    @Volatile private var activeConfig: String? = null
     /** Wall-clock start of the current routed session; drives the notification chronometer. */
     @Volatile private var connectedSinceMillis = 0L
 
@@ -53,26 +49,20 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 return START_NOT_STICKY
             }
             ACTION_STOP -> {
-                DiagnosticsStore.record(applicationContext, "disconnect_requested")
-                if (currentState == "connected" && !activeAetherLink.isNullOrBlank()) {
-                    val generation = operationGeneration.incrementAndGet()
-                    publish("disconnecting", "در حال ورود به حالت آماده‌باش")
-                    worker.execute { enterWarmStandby(generation, startId) }
-                } else {
-                    operationGeneration.incrementAndGet()
-                    AetherProcessManager.cancelStart()
-                    publish("disconnecting", "در حال قطع اتصال")
-                    stopWorker.execute {
-                        stopCoreAndTunnel()
-                        mainHandler.post {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                                stopForeground(STOP_FOREGROUND_REMOVE)
-                            } else {
-                                @Suppress("DEPRECATION")
-                                stopForeground(true)
-                            }
-                            stopSelfResult(startId)
+                DiagnosticsStore.record(applicationContext, "disconnect_requested", "mode=full")
+                operationGeneration.incrementAndGet()
+                AetherProcessManager.cancelStart()
+                publish("disconnecting", "در حال قطع کامل اتصال")
+                stopWorker.execute {
+                    stopCoreAndTunnel()
+                    mainHandler.post {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            stopForeground(true)
                         }
+                        stopSelfResult(startId)
                     }
                 }
                 return START_NOT_STICKY
@@ -91,7 +81,6 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 val dnsAddress = intent.getStringExtra(EXTRA_DNS)?.takeIf { it.isNotBlank() } ?: "1.1.1.1"
                 val excludedApps = intent.getStringArrayListExtra(EXTRA_EXCLUDED_APPS) ?: arrayListOf()
                 val aetherLink = intent.getStringExtra(EXTRA_AETHER_LINK)
-                activeConfig = config
                 val generation = operationGeneration.incrementAndGet()
                 worker.execute { startTunnel(config, dnsAddress, excludedApps, aetherLink, generation) }
                 return START_NOT_STICKY
@@ -105,20 +94,8 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         DiagnosticsStore.record(applicationContext, "connection_start", "aether=${!aetherLink.isNullOrBlank()}")
         android.util.Log.i("VPN13-Startup", "TIMING connection_start aether=${!aetherLink.isNullOrBlank()}")
         try {
-            val reuseWarmAether = warmStandby &&
-                warmAetherLink == aetherLink &&
-                !aetherLink.isNullOrBlank() &&
-                AetherProcessManager.isRunning()
-            if (reuseWarmAether) {
-                stopXrayAndTunnel()
-                warmStandby = false
-                DiagnosticsStore.record(applicationContext, "warm_standby_resume", "aether_reused=true")
-            } else {
-                stopCoreAndTunnel()
-                warmStandby = false
-                warmAetherLink = null
-            }
-            activeAetherLink = aetherLink
+            // Always start from a clean engine state; no retained Aether/Psiphon standby.
+            stopCoreAndTunnel()
             ensureCurrentOperation(generation)
             publish("connecting", if (aetherLink.isNullOrBlank()) "در حال راه‌اندازی هسته Xray" else "در حال راه‌اندازی هسته‌های Xray و Aether")
             val builder = Builder()
@@ -177,7 +154,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                             if (currentState == "connecting" || currentState == "connected") {
                                 publish("error", "هسته Aether متوقف شد (کد $exitCode)")
                                 worker.execute {
-                                    stopCoreAndTunnel(preserveAetherSession = true)
+                                    stopCoreAndTunnel()
                                     stopSelf()
                                 }
                             }
@@ -189,8 +166,6 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 android.util.Log.i("VPN13-Startup", "TIMING aether_start_complete_ms=$aetherStartMs")
             }
             ensureCurrentOperation(generation)
-            warmStandby = false
-            warmAetherLink = null
             startStatsPolling(core)
             val totalReadyMs = android.os.SystemClock.elapsedRealtime() - startupAt
             DiagnosticsStore.record(applicationContext, "connection_ready", "total_ms=$totalReadyMs")
@@ -215,106 +190,27 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         check(operationGeneration.get() == generation) { "راه‌اندازی به درخواست کاربر لغو شد." }
     }
 
-    /**
-     * Replaces the routed VPN interface with a route-less interface. Xray stays
-     * alive for its local upstream SOCKS listener, while device traffic is not
-     * routed into the VPN. The Aether/Psiphon process is deliberately retained.
-     */
-    private fun enterWarmStandby(generation: Long, startId: Int) {
-        val startedAt = android.os.SystemClock.elapsedRealtime()
-        try {
-            ensureCurrentOperation(generation)
-            val config = activeConfig ?: error("پیکربندی آماده‌باش در دسترس نیست.")
-            val aetherLink = activeAetherLink?.takeIf { it.isNotBlank() }
-                ?: error("حالت آماده‌باش فقط برای سرورهای Aether پشتیبانی می‌شود.")
-            check(AetherProcessManager.isRunning()) { "فرایند Aether فعال نیست؛ آماده‌باش ممکن نیست." }
-
-            stopXrayAndTunnel()
-            ensureCurrentOperation(generation)
-            val standbyInterface = Builder()
-                .setSession(profileName)
-                .setMtu(1500)
-                .addAddress("10.13.0.1", 30)
-                .addAddress("fd13:13::1", 126)
-                .addDisallowedApplication(packageName)
-                .establish() ?: error("ساخت رابط آماده‌باش VPN ناموفق بود.")
-            tunnel = standbyInterface
-
-            Seq.setContext(applicationContext)
-            Libv2ray.initCoreEnv(filesDir.absolutePath, "")
-            val standbyCore = Libv2ray.newCoreController(this)
-            controller = standbyCore
-            standbyCore.startLoop(config, standbyInterface.fd)
-            check(standbyCore.isRunning) { "هسته Xray در حالت آماده‌باش فعال نشد." }
-            ensureCurrentOperation(generation)
-
-            warmStandby = true
-            warmAetherLink = aetherLink
-            connectedSinceMillis = 0L
-            currentUploadSpeed = 0L
-            currentDownloadSpeed = 0L
-            publish("disconnected", "آماده‌باش فعال است؛ Psiphon و Aether روشن مانده‌اند")
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
-            DiagnosticsStore.record(applicationContext, "warm_standby_ready", "duration_ms=${android.os.SystemClock.elapsedRealtime() - startedAt} aether_running=true routes=none")
-        } catch (error: Exception) {
-            DiagnosticsStore.record(applicationContext, "warm_standby_failed", "error_class=${error.javaClass.simpleName}")
-            android.util.Log.e("VPN13-Startup", "Warm standby failed", error)
-            warmStandby = false
-            warmAetherLink = null
-            stopCoreAndTunnel()
-            publish("error", "آماده‌باش برقرار نشد: ${error.message ?: error.javaClass.simpleName}")
-            mainHandler.post {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                } else {
-                    @Suppress("DEPRECATION")
-                    stopForeground(true)
-                }
-                stopSelfResult(startId)
-            }
-        }
-    }
-
-    /** Stops Xray and its TUN descriptor without stopping Aether/Psiphon. */
-    private fun stopXrayAndTunnel() {
+    /** Fully tears down Xray, the TUN interface, Aether and chained Psiphon. */
+    private fun stopCoreAndTunnel() {
         stopStatsPolling()
         try {
             controller?.let { core -> if (core.isRunning) core.stopLoop() }
         } catch (error: Exception) {
-            android.util.Log.w("VPN13-Startup", "Could not stop Xray for route transition", error)
+            android.util.Log.w("VPN13-Startup", "Xray stop failed", error)
         } finally {
             controller = null
             try { tunnel?.close() } catch (_: Exception) {}
             tunnel = null
-        }
-    }
-
-    private fun stopCoreAndTunnel(preserveAetherSession: Boolean = false) {
-        if (preserveAetherSession) {
-            AetherProcessManager.stopAfterUnexpectedExit()
-        } else {
-            AetherProcessManager.stop()
-        }
-        stopStatsPolling()
-        try {
-            controller?.let { core ->
-                if (core.isRunning) core.stopLoop()
+            try { AetherProcessManager.stop() } catch (error: Exception) {
+                android.util.Log.w("VPN13-Startup", "Aether/Psiphon stop failed", error)
             }
-        } catch (error: Exception) {
-            publish("error", "خطا در توقف هسته: ${error.message}")
-        } finally {
-            controller = null
             connectedSinceMillis = 0L
             currentUploadSpeed = 0L
             currentDownloadSpeed = 0L
             currentUploadTotal = 0L
             currentDownloadTotal = 0L
-            try {
-                tunnel?.close()
-            } catch (_: Exception) {
-            }
-            tunnel = null
-            publish("disconnected", "اتصال قطع شد")
+            publish("disconnected", "اتصال به‌طور کامل قطع شد")
+            DiagnosticsStore.record(applicationContext, "disconnect_complete", "xray_stopped=true tun_closed=true aether_stopped=true")
         }
     }
 
@@ -433,16 +329,11 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         // First-strong isolates keep Persian numerals/units from reordering the arrows.
         fun isolated(value: String) = "\u2068$value\u2069"
         val server = isolated(profileName)
-        val connected = state == "connected" && !warmStandby
+        val connected = state == "connected"
         val title: String
         val text: String
         val details: String
         when {
-            warmStandby -> {
-                title = "VPN13 • آماده‌باش"
-                text = "ترافیک دستگاه آزاد است؛ Psiphon و Aether روشن مانده‌اند"
-                details = "$text\nبرای اتصال دوباره برنامه را باز کنید یا «قطع کامل» را بزنید."
-            }
             connected -> {
                 val rates = "↓ ${isolated(formatSpeed(currentDownloadSpeed))}   ↑ ${isolated(formatSpeed(currentUploadSpeed))}"
                 title = "VPN13 • متصل"
@@ -476,7 +367,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             .addAction(
                 Notification.Action.Builder(
                     android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_stat_vpn13),
-                    if (warmStandby) "قطع کامل" else "قطع اتصال",
+                    "قطع اتصال",
                     stopPending
                 ).build()
             )
@@ -567,7 +458,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
     }
 
     private fun updateNotification() {
-        if (currentState != "connected" && !warmStandby) return
+        if (currentState != "connected") return
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
     }
 
@@ -583,11 +474,11 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
     }
 
     private fun publish(state: String, message: String) {
-        if (state == "connected" && connectedSinceMillis == 0L && !warmStandby) {
+        if (state == "connected" && connectedSinceMillis == 0L) {
             connectedSinceMillis = System.currentTimeMillis()
         }
         publishEvent(state, message)
-        if (state == "connected" || state == "connecting" || state == "disconnecting" || warmStandby) {
+        if (state == "connected" || state == "connecting" || state == "disconnecting") {
             val manager = getSystemService(NotificationManager::class.java)
             manager.notify(NOTIFICATION_ID, buildNotification())
         }
