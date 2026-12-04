@@ -462,7 +462,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         }
         builder
             .setSmallIcon(R.drawable.ic_stat_vpn13)
-            .setColor(if (connected) ACCENT_GOLD else ACCENT_TEAL)
+            .setColor(if (connected) ACCENT_TEAL else ACCENT_INDIGO)
             .setContentTitle(title)
             .setContentText(text)
             .setSubText(profileName)
@@ -613,8 +613,8 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         private const val CHANNEL_ID = "vpn13_xray"
         private const val NOTIFICATION_ID = 1313
         /** «ترنج و لچک» accents: gold when connected, deep turquoise otherwise. */
-        private const val ACCENT_GOLD = 0xFFC8952F.toInt()
-        private const val ACCENT_TEAL = 0xFF1E9E8E.toInt()
+        private const val ACCENT_INDIGO = 0xFF7C8CFF.toInt()
+        private const val ACCENT_TEAL = 0xFF3DDCCB.toInt()
 
         private val statusFlow = kotlinx.coroutines.flow.MutableStateFlow(VpnStatus())
         /** Live service status, replacing the former Flutter EventChannel. */
