@@ -80,6 +80,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             ACTION_START -> {
                 val config = intent.getStringExtra(EXTRA_CONFIG)
                 if (config.isNullOrBlank()) {
+                    DiagnosticsStore.record(applicationContext, "connection_failed", "error=empty_config")
                     publish("error", "کانفیگ Xray خالی است")
                     stopSelf()
                     return START_NOT_STICKY
@@ -197,7 +198,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             publish("connected", if (aetherLink.isNullOrBlank()) "هسته Xray فعال شد" else "هسته‌های Xray و Aether فعال شدند")
         } catch (error: Exception) {
             val failedTotalMs = android.os.SystemClock.elapsedRealtime() - startupAt
-            DiagnosticsStore.record(applicationContext, "connection_failed", "total_ms=$failedTotalMs error_class=${error.javaClass.simpleName}")
+            DiagnosticsStore.record(applicationContext, "connection_failed", "total_ms=$failedTotalMs error_class=${error.javaClass.simpleName} error=${error.message ?: ""}")
             android.util.Log.e("VPN13-Startup", "TIMING connection_failed_total_ms=$failedTotalMs error_class=${error.javaClass.simpleName}", error)
             if (operationGeneration.get() == generation) {
                 publish("error", error.message ?: error.javaClass.simpleName)
@@ -367,6 +368,9 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
 
     override fun onEmitStatus(code: Long, message: String?): Long {
         if (!message.isNullOrBlank()) {
+            if (code != 0L) {
+                DiagnosticsStore.record(applicationContext, "core_status_error", "code=$code error=$message")
+            }
             publish(if (code == 0L) "message" else "error", message)
         }
         return 0L

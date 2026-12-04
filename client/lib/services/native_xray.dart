@@ -73,6 +73,20 @@ class NativeXray {
     return result;
   }
 
+  /// Appends one line to the native connection event log shared through
+  /// [shareDiagnostics]. Callers must pass already sanitized [details].
+  /// Never throws: diagnostics must not change the connection outcome.
+  static Future<void> recordDiagnostic(String event, [String details = '']) async {
+    try {
+      await _methods.invokeMethod<bool>('recordDiagnostic', {
+        'event': event,
+        'details': details,
+      });
+    } catch (_) {
+      // Older native side or channel unavailable (tests): ignore.
+    }
+  }
+
   static Future<void> shareDiagnostics() async {
     await _methods.invokeMethod<bool>('shareDiagnostics');
   }

@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
 import '../flag_asset.dart';
+import '../services/connection_diagnostics.dart';
 import '../services/engine_router.dart';
 import '../services/native_xray.dart';
 import '../theme.dart';
@@ -882,12 +883,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _connectionPingMs = null;
       connectionError = null;
     });
+    // Every attempt is logged, including failures before the VPN service
+    // starts (parse errors, permissions, the pre-connect test); otherwise the
+    // diagnostics export shows "No connection events recorded yet.".
+    var stage = 'parse';
+    unawaited(NativeXray.recordDiagnostic(
+      'connect_attempt',
+      ConnectionDiagnostics.describeProfile(server.config),
+    ));
     try {
       final xrayConfig = EngineRouter.toXrayConfiguration(server.config, remoteDns: dnsAddress);
-      await NativeXray.requestNotificationPermission();
-      if (_cancelConnectRequested || !mounted) return;
+      unawaited(NativeXray.recordDiagnostic(
+        'profile_parsed',
+        ConnectionDiagnostics.describeXrayConfig(xrayConfig),
+      ));
+      stage = 'notification_permission';
+      try {
+        final notifications = await NativeXray.requestNotificationPermission();
+        unawaited(NativeXray.recordDiagnostic('notification_permission', 'granted=$notifications'));
+      } catch (e) {
+        // A notification prompt problem must not block the VPN itself.
+        unawaited(NativeXray.recordDiagnostic(
+          'notification_permission_error',
+          ConnectionDiagnostics.sanitize(e),
+        ));
+      }
+      if (_cancelConnectRequested || !mounted) {
+        unawaited(NativeXray.recordDiagnostic('connect_cancelled', 'stage=$stage'));
+        return;
+      }
+      stage = 'vpn_permission';
       final permissionGranted = await NativeXray.requestPermission();
-      if (_cancelConnectRequested || !mounted) return;
+      unawaited(NativeXray.recordDiagnostic('vpn_permission', 'granted=$permissionGranted'));
+      if (_cancelConnectRequested || !mounted) {
+        unawaited(NativeXray.recordDiagnostic('connect_cancelled', 'stage=$stage'));
+        return;
+      }
       if (!permissionGranted) {
         throw Exception('مجوز VPN صادر نشد.');
       }
@@ -895,17 +926,41 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // Aether exposes its SOCKS listener only after the native process starts;
       // probing it before startup would always fail.
       if (!isAether) {
-        final delay = await NativeXray.measureOutboundDelay(xrayConfig)
-            .timeout(const Duration(seconds: 20));
-        if (delay < 0) {
-          throw Exception('سرور به درخواست آزمایشی پاسخ نداد.');
+        stage = 'preconnect_test';
+        // The pre-connect probe is advisory. It runs a separate Core instance
+        // with a fixed probe URL (two attempts of up to 12 s each natively), so
+        // a slow or filtered probe must not block a server that works for
+        // real traffic — other clients connect without such a gate.
+        try {
+          final delay = await NativeXray.measureOutboundDelay(xrayConfig)
+              .timeout(const Duration(seconds: 30));
+          unawaited(NativeXray.recordDiagnostic('preconnect_test_ok', 'delay_ms=$delay'));
+          if (!mounted || _cancelConnectRequested) {
+            unawaited(NativeXray.recordDiagnostic('connect_cancelled', 'stage=$stage'));
+            return;
+          }
+          setState(() => _connectionPingMs = delay);
+        } catch (e) {
+          final detail = e is TimeoutException
+              ? 'timeout_s=30'
+              : ConnectionDiagnostics.sanitize(e);
+          unawaited(NativeXray.recordDiagnostic(
+            'preconnect_test_failed',
+            '$detail continuing=true',
+          ));
+          if (mounted && !_cancelConnectRequested) {
+            message('آزمایش اولیه سرور پاسخ نداد؛ اتصال ادامه می‌یابد.');
+          }
         }
-        if (!mounted || _cancelConnectRequested) return;
-        setState(() => _connectionPingMs = delay);
       }
-      if (!mounted || _cancelConnectRequested) return;
+      if (!mounted || _cancelConnectRequested) {
+        unawaited(NativeXray.recordDiagnostic('connect_cancelled', 'stage=$stage'));
+        return;
+      }
       setState(() => _checkingHandshake = false);
 
+      stage = 'start_service';
+      unawaited(NativeXray.recordDiagnostic('service_start_requested', 'aether=$isAether'));
       await NativeXray.connect(
         config: xrayConfig,
         profileName: server.name,
@@ -914,6 +969,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         aetherLink: isAether ? server.config : null,
       );
     } catch (e) {
+      unawaited(NativeXray.recordDiagnostic(
+        'connect_failed',
+        'stage=$stage error_type=${e.runtimeType} error=${ConnectionDiagnostics.sanitize(e)}',
+      ));
       if (mounted) {
         final detail = e is TimeoutException
             ? 'مهلت بررسی سرور تمام شد؛ پاسخ پینگ دریافت نشد.'
@@ -2162,7 +2221,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           if (selectedId == server.id && connected) _connectionPingMs = delay;
         });
       }
-    } catch (_) {
+    } catch (e) {
+      unawaited(NativeXray.recordDiagnostic(
+        'ping_test_failed',
+        '${ConnectionDiagnostics.describeProfile(server.config)} error_type=${e.runtimeType} error=${ConnectionDiagnostics.sanitize(e)}',
+      ));
       if (mounted) setState(() => _pingResults[server.id] = -1);
     } finally {
       if (mounted) setState(() => _pingTesting.remove(server.id));

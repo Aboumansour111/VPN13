@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:xray_profile_parser/url/shadowsocks.dart';
 import 'package:xray_profile_parser/url/url.dart';
 
 /// Base64-encoded VMess JSON share links.
@@ -62,7 +63,8 @@ class VmessURL extends FlutterVlessURL {
   String get remark => rawConfig['ps'] ?? '';
 
   @override
-  String get address => rawConfig['add'] ?? '';
+  String get address =>
+      ShadowSocksURL.stripIpv6Brackets(rawConfig['add']?.toString() ?? '');
 
   @override
   int get port => int.tryParse(rawConfig['port'].toString()) ?? super.port;

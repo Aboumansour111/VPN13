@@ -13,7 +13,7 @@ class ShadowSocksURL extends FlutterVlessURL {
     if (!url.startsWith('ss://')) {
       throw ArgumentError('url is invalid');
     }
-    final temp = Uri.tryParse(url);
+    final temp = Uri.tryParse(normalizeShareLink(url));
     if (temp == null) {
       throw ArgumentError('url is invalid');
     }
@@ -25,6 +25,15 @@ class ShadowSocksURL extends FlutterVlessURL {
       _parseMethodPassword(_decodeUserInfo(uri.userInfo));
     } else {
       _parseLegacyFullBase64();
+    }
+
+    // Fail loudly instead of emitting an outbound with an empty server or a
+    // silently defaulted "none" cipher, which only fails later in the Core.
+    if (address.isEmpty) {
+      throw ArgumentError('Shadowsocks link has no server address');
+    }
+    if (!_credentialsParsed) {
+      throw ArgumentError('Shadowsocks method/password could not be decoded');
     }
 
     if (uri.queryParameters.isNotEmpty) {
@@ -58,7 +67,7 @@ class ShadowSocksURL extends FlutterVlessURL {
   }
 
   @override
-  String get address => _address ?? uri.host;
+  String get address => stripIpv6Brackets(_address ?? uri.host);
 
   @override
   int get port => _port ?? (uri.hasPort ? uri.port : super.port);
@@ -74,6 +83,8 @@ class ShadowSocksURL extends FlutterVlessURL {
   String? _address;
 
   int? _port;
+
+  bool _credentialsParsed = false;
 
   /// Parsed Shadowsocks encryption method; defaults to `none` if not provided.
   String method = "none";
@@ -110,6 +121,7 @@ class ShadowSocksURL extends FlutterVlessURL {
     }
     method = value.substring(0, separator);
     password = value.substring(separator + 1);
+    _credentialsParsed = true;
   }
 
   void _parseLegacyFullBase64() {
@@ -135,6 +147,16 @@ class ShadowSocksURL extends FlutterVlessURL {
   }
 
   void _parseHostPort(String value) {
+    final bracketEnd = value.indexOf(']');
+    if (value.startsWith('[') && bracketEnd > 0) {
+      // `[IPv6]:port`; Xray expects the literal without brackets.
+      _address = value.substring(1, bracketEnd);
+      final rest = value.substring(bracketEnd + 1);
+      if (rest.startsWith(':')) {
+        _port = int.tryParse(rest.substring(1)) ?? _port;
+      }
+      return;
+    }
     final portSeparator = value.lastIndexOf(':');
     if (portSeparator <= 0 || portSeparator == value.length - 1) {
       _address = value;
@@ -142,6 +164,78 @@ class ShadowSocksURL extends FlutterVlessURL {
     }
     _address = value.substring(0, portSeparator);
     _port = int.tryParse(value.substring(portSeparator + 1)) ?? _port;
+  }
+
+  /// Rewrites a SIP002 link so that [Uri] can parse it like other clients do.
+  ///
+  /// Accepts raw (not percent-encoded) userinfo such as
+  /// `2022-blake3-aes-128-gcm:AAAA/BBB==:CCCC==` whose `/`, `:` and `=`
+  /// characters would otherwise end the URI authority, and unbracketed IPv6
+  /// hosts (`ss://info@2001:db8::1:443`). Percent-encoded and base64 userinfo
+  /// is decoded once and re-encoded, so already valid links parse unchanged.
+  /// Legacy full-base64 links (no `@`) are returned as-is.
+  static String normalizeShareLink(String url) {
+    const scheme = 'ss://';
+    if (!url.startsWith(scheme)) return url;
+    final body = url.substring(scheme.length);
+    final hash = body.indexOf('#');
+    final main = hash >= 0 ? body.substring(0, hash) : body;
+    final fragment = hash >= 0 ? body.substring(hash) : '';
+    final query = main.indexOf('?');
+    var at = (query >= 0 ? main.substring(0, query) : main).lastIndexOf('@');
+    if (at < 0) at = main.lastIndexOf('@');
+    if (at <= 0) return url;
+
+    final rawUserInfo = main.substring(0, at);
+    final rest = main.substring(at + 1);
+    var hostEnd = rest.length;
+    for (final separator in const ['/', '?']) {
+      final index = rest.indexOf(separator);
+      if (index >= 0 && index < hostEnd) hostEnd = index;
+    }
+    var hostPort = rest.substring(0, hostEnd);
+    final tail = rest.substring(hostEnd);
+    if (!hostPort.startsWith('[') && ':'.allMatches(hostPort).length > 1) {
+      // Unbracketed IPv6. The last segment is the port only if a valid
+      // IPv6 literal remains in front of it.
+      final lastColon = hostPort.lastIndexOf(':');
+      final candidateHost = hostPort.substring(0, lastColon);
+      final candidatePort = hostPort.substring(lastColon + 1);
+      if (int.tryParse(candidatePort) != null &&
+          _isIpv6Literal(candidateHost)) {
+        hostPort = '[$candidateHost]:$candidatePort';
+      } else if (_isIpv6Literal(hostPort)) {
+        hostPort = '[$hostPort]';
+      }
+    }
+
+    String decoded;
+    try {
+      decoded = Uri.decodeComponent(rawUserInfo);
+    } catch (_) {
+      decoded = rawUserInfo;
+    }
+    return '$scheme${Uri.encodeComponent(decoded)}@$hostPort$tail$fragment';
+  }
+
+  static bool _isIpv6Literal(String value) {
+    try {
+      Uri.parseIPv6Address(value);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Removes the `[` `]` URI delimiters from an IPv6 literal. Xray-core's
+  /// `address` field takes the bare literal; a bracketed value is treated as
+  /// a domain name and fails to resolve.
+  static String stripIpv6Brackets(String host) {
+    final value = host.trim();
+    if (value.length > 2 && value.startsWith('[') && value.endsWith(']')) {
+      return value.substring(1, value.length - 1);
+    }
+    return value;
   }
 
   @override

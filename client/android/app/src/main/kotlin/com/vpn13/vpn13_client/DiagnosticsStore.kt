@@ -21,8 +21,7 @@ object DiagnosticsStore {
             }
             val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
             val safeEvent = event.replace(Regex("[\\r\\n]"), " ").take(100)
-            val safeDetails = details
-                .replace(Regex("(?i)(password|token|secret|uuid|public.?key|private.?key)=?[^\\s,;]+"), "[redacted]")
+            val safeDetails = scrub(details)
                 .replace(Regex("[\\r\\n]"), " ")
                 .take(500)
             file.appendText("$timestamp | $safeEvent | $safeDetails\n")
@@ -30,6 +29,27 @@ object DiagnosticsStore {
             // Diagnostics must never interfere with VPN startup or shutdown.
         }
     }
+
+    private val linkPattern = Regex("\\b[a-zA-Z][a-zA-Z0-9+.\\-]*://\\S+")
+    private val jsonSecretPattern = Regex(
+        "(?i)\"(password|pass|id|uuid|psk|key|publicKey|privateKey|secretKey|auth|shortId)\"\\s*:\\s*\"[^\"]*\""
+    )
+    private val bracketedIpPattern = Regex("\\[[0-9a-fA-F:.%a-zA-Z]+\\]")
+    private val ipv6Pattern = Regex("\\b(?:[0-9a-fA-F]{1,4}:){2,7}(?::?[0-9a-fA-F]{1,4})?")
+    private val ipv4Pattern = Regex("\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b")
+    private val tokenPattern = Regex(
+        "(?=[A-Za-z0-9+/_\\-]*\\d)(?=[A-Za-z0-9+/_\\-]*[A-Za-z])[A-Za-z0-9+/_\\-]{16,}={0,2}"
+    )
+
+    /** Removes credentials, share links, server addresses and key-like tokens. */
+    fun scrub(details: String): String = details
+        .replace(linkPattern, "<link>")
+        .replace(jsonSecretPattern) { "\"${it.groupValues[1]}\":\"<redacted>\"" }
+        .replace(Regex("(?i)(password|token|secret|uuid|public.?key|private.?key)=?[^\\s,;]+"), "[redacted]")
+        .replace(bracketedIpPattern, "<ip>")
+        .replace(ipv6Pattern, "<ip>")
+        .replace(ipv4Pattern, "<ip>")
+        .replace(tokenPattern, "<redacted>")
 
     fun reportFile(context: Context): File {
         val file = File(context.cacheDir, FILE_NAME)

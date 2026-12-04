@@ -81,4 +81,90 @@ void main() {
       expect(ss.port, 24863);
     });
   });
+
+    group('IPv6 and raw-userinfo variants (regression: no connect, no events)', () {
+      const v6 = '2001:db8:1b1e:f1d9::1';
+      const encodedPw = 'q83vEjRWeJAB%2Fc3vEjRWeA==%3AZmFrZS9rZXkvMTIzNDU2Nw==';
+      const rawPw = '$serverKey:$userKey';
+
+      Map<String, dynamic> serverOf(String link) {
+        final config = jsonDecode(EngineRouter.toXrayConfiguration(link))
+            as Map<String, dynamic>;
+        return ((proxyOutbound(config)['settings'] as Map)['servers'] as List)
+            .single as Map<String, dynamic>;
+      }
+
+      void expectServer(String link, String address) {
+        final server = serverOf(link);
+        expect(server['address'], address, reason: link);
+        expect(server['address'], isNot(contains('[')), reason: link);
+        expect(server['port'], 24863, reason: link);
+        expect(server['method'], '2022-blake3-aes-128-gcm', reason: link);
+        expect(server['password'], rawPw, reason: link);
+      }
+
+      test('percent-encoded userinfo with bracketed IPv6 host', () {
+        expectServer(
+            'ss://2022-blake3-aes-128-gcm:$encodedPw@[$v6]:24863#SS2022', v6);
+      });
+
+      test('raw (not percent-encoded) userinfo containing / : = parses', () {
+        // Other clients accept this pasted form; Uri.parse alone rejects it
+        // because "/" ends the authority.
+        expectServer('ss://2022-blake3-aes-128-gcm:$rawPw@[$v6]:24863#SS2022', v6);
+        expectServer(
+            'ss://2022-blake3-aes-128-gcm:$rawPw@185.206.168.30:24863#SS2022',
+            '185.206.168.30');
+      });
+
+      test('unbracketed IPv6 host with trailing port', () {
+        expectServer('ss://2022-blake3-aes-128-gcm:$encodedPw@$v6:24863#v6', v6);
+      });
+
+      test('legacy full-base64 link with bracketed IPv6 drops the brackets', () {
+        final legacy = base64.encode(utf8.encode(
+            '2022-blake3-aes-128-gcm:$rawPw@[$v6]:24863'));
+        expectServer('ss://$legacy#legacy', v6);
+      });
+
+      test('standard-alphabet base64 userinfo, trailing slash and query', () {
+        final userInfo =
+            base64.encode(utf8.encode('2022-blake3-aes-128-gcm:$rawPw'));
+        expectServer('ss://$userInfo@[$v6]:24863/?type=tcp#SS2022', v6);
+        expectServer(
+            'ss://${Uri.encodeComponent(userInfo)}@[$v6]:24863?type=tcp#x', v6);
+      });
+
+      test('vmess "add" with bracketed IPv6 is written without brackets', () {
+        final vmess = base64.encode(utf8.encode(jsonEncode({
+          'v': '2', 'ps': 'v6', 'add': '[$v6]', 'port': '443',
+          'id': '00000000-0000-4000-8000-000000000000', 'aid': '0',
+          'net': 'tcp', 'type': 'none', 'tls': '',
+        })));
+        final config = jsonDecode(EngineRouter.toXrayConfiguration('vmess://$vmess'))
+            as Map<String, dynamic>;
+        final vnext = ((proxyOutbound(config)['settings'] as Map)['vnext'] as List)
+            .single as Map;
+        expect(vnext['address'], v6);
+      });
+
+      test('remark survives normalization', () {
+        final ss = XrayProfileParser.parse(
+                'ss://2022-blake3-aes-128-gcm:$rawPw@[$v6]:24863#My%20SS')
+            as ShadowSocksURL;
+        expect(ss.remark, 'My SS');
+      });
+
+      test('legacy SIP002 non-2022 cipher still parses', () {
+        final info = base64Url
+            .encode(utf8.encode('chacha20-ietf-poly1305:dummy-pass'))
+            .replaceAll('=', '');
+        final ss = XrayProfileParser.parse('ss://$info@example.com:8388#c')
+            as ShadowSocksURL;
+        expect(ss.method, 'chacha20-ietf-poly1305');
+        expect(ss.password, 'dummy-pass');
+        expect(ss.address, 'example.com');
+        expect(ss.port, 8388);
+      });
+    });
 }

@@ -68,6 +68,11 @@ class MainActivity : FlutterActivity() {
                                 }
                                 result.success(true)
                             } catch (error: Exception) {
+                                DiagnosticsStore.record(
+                                    applicationContext,
+                                    "service_start_failed",
+                                    "error_class=${error.javaClass.simpleName} error=${error.message ?: ""}"
+                                )
                                 result.error("SERVICE_START_FAILED", error.message, null)
                             }
                         }
@@ -126,6 +131,14 @@ class MainActivity : FlutterActivity() {
                                 }
                             }
                         }
+                    }
+                    "recordDiagnostic" -> {
+                        DiagnosticsStore.record(
+                            applicationContext,
+                            call.argument<String>("event") ?: "flutter_event",
+                            call.argument<String>("details") ?: ""
+                        )
+                        result.success(true)
                     }
                     "shareDiagnostics" -> {
                         try {
@@ -213,6 +226,7 @@ class MainActivity : FlutterActivity() {
             startActivityForResult(intent, REQUEST_VPN_PERMISSION)
         } catch (error: Exception) {
             permissionResult = null
+            DiagnosticsStore.record(applicationContext, "vpn_permission_request_failed", "error_class=${error.javaClass.simpleName} error=${error.message ?: ""}")
             result.error("PERMISSION_REQUEST_FAILED", error.message, null)
         }
     }
@@ -221,6 +235,7 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_VPN_PERMISSION) {
+            DiagnosticsStore.record(applicationContext, "vpn_permission_dialog", "result_ok=${resultCode == Activity.RESULT_OK}")
             permissionResult?.success(resultCode == Activity.RESULT_OK)
             permissionResult = null
         }

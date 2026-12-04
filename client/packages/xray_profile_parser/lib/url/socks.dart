@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:xray_profile_parser/url/shadowsocks.dart';
 import 'package:xray_profile_parser/url/url.dart';
 
 /// SOCKS share links with optional plain or base64-encoded credentials.
@@ -45,7 +46,7 @@ class SocksURL extends FlutterVlessURL {
   int? _port;
 
   @override
-  String get address => _address ?? uri.host;
+  String get address => ShadowSocksURL.stripIpv6Brackets(_address ?? uri.host);
 
   @override
   int get port => _port ?? (uri.hasPort ? uri.port : super.port);
