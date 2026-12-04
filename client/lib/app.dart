@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
@@ -10,6 +9,8 @@ import 'package:http/http.dart' as http;
 import 'config.dart';
 import 'flag_asset.dart';
 import 'screens/home.dart';
+import 'theme.dart';
+import 'widgets/premium.dart';
 
 // Cache the login header flag to prevent visual flicker during widget rebuilds.
 final ImageProvider _loginFlagImage = MemoryImage(base64Decode(vpn13FlagBase64));
@@ -17,149 +18,28 @@ final ImageProvider _loginFlagImage = MemoryImage(base64Decode(vpn13FlagBase64))
 class Vpn13ClientApp extends StatelessWidget {
   const Vpn13ClientApp({super.key});
 
-  static const navy = Color(0xFF142A30);
-  static const blue = Color(0xFF167D86);
-
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: blue,
-      brightness: Brightness.light,
-      surface: const Color(0xFFFFFFFF),
-    );
-
     return ValueListenableBuilder<bool>(
       valueListenable: vpn13DarkMode,
       builder: (context, isDark, _) => MaterialApp(
-      title: AppConfig.appName,
-      debugShowCheckedModeBanner: false,
-      themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF39B9A8),
-          brightness: Brightness.dark,
-          surface: const Color(0xFF171F28),
+        title: AppConfig.appName,
+        debugShowCheckedModeBanner: false,
+        themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
+        theme: buildVpn13Theme(Brightness.light),
+        darkTheme: buildVpn13Theme(Brightness.dark),
+        themeAnimationDuration: const Duration(milliseconds: 380),
+        themeAnimationCurve: Curves.easeOutCubic,
+        // Keep every route (dialogs and bottom sheets included) right-to-left.
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
         ),
-        scaffoldBackgroundColor: const Color(0xFF0D1218),
-        cardColor: const Color(0xFF171F28),
-        dividerColor: const Color(0xFF2D3B45),
-        fontFamily: 'Roboto',
-        textTheme: ThemeData.dark().textTheme.apply(
-          bodyColor: const Color(0xFFE8EEF2),
-          displayColor: const Color(0xFFE8EEF2),
-        ),
-        inputDecorationTheme: const InputDecorationTheme(
-          filled: true,
-          fillColor: Color(0xFF202A34),
-          hintStyle: TextStyle(color: Color(0xFF9AA8B3)),
-          labelStyle: TextStyle(color: Color(0xFFE8EEF2)),
-        ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.transparent,
-          foregroundColor: Color(0xFFE8EEF2),
-          elevation: 0,
-          centerTitle: false,
-        ),
-        cardTheme: CardThemeData(
-          color: const Color(0xFF171F28),
-          elevation: 0,
-          margin: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: Color(0xFF2D3B45)),
-          ),
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          elevation: 0,
-          backgroundColor: const Color(0xFF171F28),
-          indicatorColor: const Color(0xFF263B38),
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-            fontSize: 11,
-            fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
-            color: states.contains(WidgetState.selected)
-                ? const Color(0xFF39B9A8)
-                : const Color(0xFF9AA8B3),
-          )),
-        ),
-        snackBarTheme: SnackBarThemeData(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: const Color(0xFF26343D),
-          contentTextStyle: const TextStyle(color: Color(0xFFE8EEF2), fontSize: 13),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-        dialogTheme: DialogThemeData(
-          backgroundColor: const Color(0xFF171F28),
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        home: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: _AccessGate(),
         ),
       ),
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: scheme,
-        scaffoldBackgroundColor: const Color(0xFFF4F7F8),
-        cardColor: const Color(0xFFFFFFFF),
-        dividerColor: const Color(0xFFE5ECEE),
-        fontFamily: 'Roboto',
-        textTheme: ThemeData.light().textTheme.apply(bodyColor: const Color(0xFF142A30), displayColor: const Color(0xFF142A30)),
-        inputDecorationTheme: InputDecorationTheme(labelStyle: const TextStyle(color: Color(0xFF142A30)), hintStyle: const TextStyle(color: Color(0xFF71808A)), filled: true, fillColor: const Color(0xFFF7FAFA)),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.transparent,
-          foregroundColor: navy,
-          elevation: 0,
-          centerTitle: false,
-        ),
-        cardTheme: CardThemeData(
-          color: Colors.white,
-          elevation: 0,
-          margin: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: Color(0xFFE2EAEB)),
-          ),
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          elevation: 0,
-          backgroundColor: Colors.white,
-          indicatorColor: const Color(0xFFDDF1EE),
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-            fontSize: 11,
-            fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
-            color: states.contains(WidgetState.selected)
-                ? const Color(0xFF167D86)
-                : const Color(0xFF71808A),
-          )),
-        ),
-        snackBarTheme: SnackBarThemeData(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: const Color(0xFF17343D),
-          contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-        dialogTheme: DialogThemeData(
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        ),
-        splashFactory: InkSparkle.splashFactory,
-        pageTransitionsTheme: const PageTransitionsTheme(
-          builders: {
-            TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
-            TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-            TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
-            TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
-            TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
-          },
-        ),
-      ),
-      home: const Directionality(
-        textDirection: TextDirection.rtl,
-        child: _AccessGate(),
-      ),
-    ),
     );
   }
 }
@@ -190,7 +70,7 @@ class _AccessGateState extends State<_AccessGate> {
 
   Future<void> _restoreTheme() async {
     final prefs = await SharedPreferences.getInstance();
-    vpn13DarkMode.value = prefs.getBool('vpn13_dark_mode') ?? false;
+    vpn13DarkMode.value = prefs.getBool('vpn13_dark_mode') ?? true;
   }
 
   Future<bool> _validateCode(String code) async {
@@ -325,10 +205,7 @@ class _AccessGateState extends State<_AccessGate> {
           );
         },
         child: _checking
-            ? const Scaffold(
-                key: ValueKey('access-checking'),
-                body: Center(child: CircularProgressIndicator()),
-              )
+            ? const _SplashScreen(key: ValueKey('access-checking'))
             : _authorized
                 ? const HomeScreen(key: ValueKey('home-screen'))
                 : _LoginScreen(
@@ -400,176 +277,235 @@ class _LoginScreenState extends State<_LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final ink = isDark ? const Color(0xFFE8EEF2) : const Color(0xFF142A30);
-    final muted = isDark ? const Color(0xFF9AA8B3) : const Color(0xFF7B8790);
-    final teal = isDark ? const Color(0xFF39B9A8) : const Color(0xFF20A39A);
-    final deepTeal = isDark ? const Color(0xFF203B36) : const Color(0xFF155F68);
-    final pageBackground = isDark ? const Color(0xFF0D1218) : const Color(0xFFF4F7F8);
-    final cardBackground = isDark ? const Color(0xFF171F28) : Colors.white;
-    final inputBackground = isDark ? const Color(0xFF202A34) : const Color(0xFFF7FAFA);
+    final p = Vpn13Palette.of(context);
     return Scaffold(
-      backgroundColor: pageBackground,
-      body: Stack(
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment.topCenter,
-                radius: 1.15,
-                colors: isDark ? [Color(0xFF203B36), pageBackground, pageBackground] : [Color(0xFFD8F0EC), pageBackground, pageBackground],
-                stops: [0, .48, 1],
-              ),
-            ),
-          ),
-          Positioned(
-            top: 12,
-            left: 14,
-            child: SafeArea(
-              child: RepaintBoundary(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(5),
-                  child: Image(image: _loginFlagImage, width: 44, height: 27, fit: BoxFit.contain, gaplessPlayback: true),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 8,
-            right: 12,
-            child: SafeArea(
-              child: ValueListenableBuilder<bool>(
-                valueListenable: vpn13DarkMode,
-                builder: (context, dark, _) => IconButton(
-                  tooltip: dark ? 'حالت روشن' : 'حالت تاریک',
-                  onPressed: () async {
-                    final next = !vpn13DarkMode.value;
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setBool('vpn13_dark_mode', next);
-                    vpn13DarkMode.value = next;
-                  },
-                  icon: Icon(
-                    dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-                    color: isDark ? const Color(0xFFE8EEF2) : const Color(0xFF142A30),
-                  ),
-                  style: IconButton.styleFrom(
-                    backgroundColor: isDark ? const Color(0xFF171F28) : Colors.white,
+      backgroundColor: p.background,
+      body: AmbientBackground(
+        child: SafeArea(
+          child: Stack(
+            children: [
+              Positioned(
+                top: 10,
+                left: 16,
+                child: RepaintBoundary(
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: p.surface,
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: p.border),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image(image: _loginFlagImage, width: 40, height: 25, fit: BoxFit.cover, gaplessPlayback: true),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(22, 66, 22, 24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 410),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 86,
-                        height: 86,
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(colors: [teal, deepTeal]),
-                          borderRadius: BorderRadius.circular(27),
-                          boxShadow: [BoxShadow(color: deepTeal.withValues(alpha: .24), blurRadius: 26, offset: const Offset(0, 10))],
+              Positioned(
+                top: 6,
+                right: 12,
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: vpn13DarkMode,
+                  builder: (context, dark, _) => IconButton(
+                    tooltip: dark ? 'حالت روشن' : 'حالت تاریک',
+                    onPressed: () async {
+                      final next = !vpn13DarkMode.value;
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setBool('vpn13_dark_mode', next);
+                      vpn13DarkMode.value = next;
+                    },
+                    icon: Icon(
+                      dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                      color: dark ? p.warning : p.ink,
+                      size: 21,
+                    ),
+                    style: IconButton.styleFrom(
+                      backgroundColor: p.surface,
+                      side: BorderSide(color: p.border),
+                    ),
+                  ),
+                ),
+              ),
+              Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(22, 64, 22, 24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const _BrandMark(size: 92),
+                        const SizedBox(height: 18),
+                        ShaderMask(
+                          shaderCallback: (rect) => LinearGradient(
+                            colors: [p.ink, p.ink.withValues(alpha: .75)],
+                          ).createShader(rect),
+                          child: Text('VPN13', style: TextStyle(color: p.ink, fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -.5)),
                         ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(23),
-                          child: Image.asset('assets/icon/vpn13_icon.jpg', fit: BoxFit.cover),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text('VPN13', style: TextStyle(color: ink, fontSize: 27, fontWeight: FontWeight.w900, letterSpacing: -.6)),
-                      const SizedBox(height: 4),
-                      Text('اتصال امن و پایدار', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 30),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(20, 23, 20, 22),
-                        decoration: BoxDecoration(
-                          color: cardBackground,
-                          borderRadius: BorderRadius.circular(28),
-                          border: Border.all(color: isDark ? const Color(0xFF2D3B45) : const Color(0xFFDCE7E8)),
-                          boxShadow: const [BoxShadow(color: Color(0x190F2A2E), blurRadius: 34, offset: Offset(0, 13))],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text('ورود به برنامه', textAlign: TextAlign.center, style: TextStyle(color: ink, fontSize: 19, fontWeight: FontWeight.w900)),
-                            const SizedBox(height: 7),
-                            Text('برای ادامه، کد دسترسی خود را وارد کنید', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11, height: 1.8)),
-                            const SizedBox(height: 23),
-                            Text('کد ورود', style: TextStyle(color: ink, fontSize: 12, fontWeight: FontWeight.w800)),
-                            const SizedBox(height: 9),
-                            TextField(
-                              controller: _controller,
-                              obscureText: _obscure,
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              textDirection: TextDirection.ltr,
-                              textAlign: TextAlign.center,
-                              onSubmitted: (_) => _submit(),
-                              style: TextStyle(color: ink, fontSize: 16, letterSpacing: 2),
-                              decoration: InputDecoration(
-                                hintText: 'کد دسترسی را وارد کنید',
-                                hintStyle: const TextStyle(color: Color(0xFF87969D), fontSize: 12, letterSpacing: 0),
-                                prefixIcon: Icon(Icons.key_rounded, color: teal, size: 20),
-                                suffixIcon: IconButton(
-                                  onPressed: () => setState(() => _obscure = !_obscure),
-                                  icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: muted, size: 19),
-                                ),
-                                filled: true,
-                                fillColor: inputBackground,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 17),
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: isDark ? const Color(0xFF2D3B45) : const Color(0xFFDCE7E8))),
-                                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0xFFDCE7E8))),
-                                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: teal, width: 1.6)),
+                        const SizedBox(height: 4),
+                        Text('اتصال امن و پایدار', style: TextStyle(color: p.inkMuted, fontSize: 13, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 30),
+                        GlassCard(
+                          blur: true,
+                          radius: Vpn13Tokens.radiusXl,
+                          color: p.surface,
+                          padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text('ورود به برنامه', textAlign: TextAlign.center, style: TextStyle(color: p.ink, fontSize: 20, fontWeight: FontWeight.w900)),
+                              const SizedBox(height: 6),
+                              Text('برای ادامه، کد دسترسی خود را وارد کنید', textAlign: TextAlign.center, style: TextStyle(color: p.inkMuted, fontSize: 12, height: 1.8)),
+                              const SizedBox(height: 22),
+                              Padding(
+                                padding: const EdgeInsets.only(right: 4, bottom: 8),
+                                child: Text('کد ورود', style: TextStyle(color: p.ink, fontSize: 12, fontWeight: FontWeight.w800)),
                               ),
-                            ),
-                            if (_error != null) ...[
-                              const SizedBox(height: 11),
-                              Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFD9485F), fontSize: 11, fontWeight: FontWeight.w700, height: 1.6)),
-                            ],
-                            const SizedBox(height: 18),
-                            SizedBox(
-                              height: 54,
-                              child: FilledButton(
+                              TextField(
+                                controller: _controller,
+                                obscureText: _obscure,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                textDirection: TextDirection.ltr,
+                                textAlign: TextAlign.center,
+                                onSubmitted: (_) => _submit(),
+                                style: TextStyle(color: p.ink, fontSize: 17, letterSpacing: 3, fontWeight: FontWeight.w700),
+                                decoration: InputDecoration(
+                                  hintText: 'کد دسترسی را وارد کنید',
+                                  hintStyle: TextStyle(color: p.inkFaint, fontSize: 13, letterSpacing: 0, fontWeight: FontWeight.w500),
+                                  prefixIcon: Icon(Icons.key_rounded, color: p.accent, size: 20),
+                                  suffixIcon: IconButton(
+                                    onPressed: () => setState(() => _obscure = !_obscure),
+                                    icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20),
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+                                ),
+                              ),
+                              AnimatedSize(
+                                duration: const Duration(milliseconds: 240),
+                                curve: Curves.easeOutCubic,
+                                child: _error == null
+                                    ? const SizedBox(width: double.infinity)
+                                    : Container(
+                                        width: double.infinity,
+                                        margin: const EdgeInsets.only(top: 12),
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                        decoration: BoxDecoration(
+                                          color: p.dangerSoft,
+                                          borderRadius: BorderRadius.circular(Vpn13Tokens.radiusSm),
+                                          border: Border.all(color: p.danger.withValues(alpha: .3)),
+                                        ),
+                                        child: Row(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Icon(Icons.info_outline_rounded, color: p.danger, size: 18),
+                                            const SizedBox(width: 8),
+                                            Expanded(child: Text(_error!, style: TextStyle(color: p.danger, fontSize: 12, fontWeight: FontWeight.w700, height: 1.6))),
+                                          ],
+                                        ),
+                                      ),
+                              ),
+                              const SizedBox(height: 18),
+                              GradientButton(
                                 onPressed: _busy ? null : _submit,
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: teal,
-                                  foregroundColor: Colors.white,
-                                  disabledBackgroundColor: const Color(0xFF83BDB9),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                                  elevation: 2,
-                                ),
                                 child: _busy
-                                    ? const SizedBox(width: 21, height: 21, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                    : const Text('ورود به برنامه', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+                                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
+                                    : const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text('ورود به برنامه', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                                          SizedBox(width: 8),
+                                          Icon(Icons.arrow_forward_rounded),
+                                        ],
+                                      ),
                               ),
-                            ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        Text(
+                          'اللهم صل علی محمد و آل محمد الائمه و المهدیین و سلم تسلیما',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: p.accent, fontSize: 13, fontWeight: FontWeight.w800, height: 2),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.lock_rounded, size: 13, color: p.inkFaint),
+                            const SizedBox(width: 6),
+                            Text('دسترسی خصوصی  •  VPN13', style: TextStyle(color: p.inkFaint, fontSize: 11, fontWeight: FontWeight.w600)),
                           ],
                         ),
-                      ),
-                      const SizedBox(height: 22),
-                      const Text(
-                        'اللهم صل علی محمد و آل محمد الائمه و المهدیین و سلم تسلیما',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Color(0xFF167D86), fontSize: 12, fontWeight: FontWeight.w800, height: 2),
-                      ),
-                      const SizedBox(height: 8),
-                      Text('دسترسی خصوصی  •  VPN13', style: TextStyle(color: muted, fontSize: 10)),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+/// App icon framed by a glowing gradient ring.
+class _BrandMark extends StatelessWidget {
+  const _BrandMark({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          gradient: Vpn13Tokens.accentGradient,
+          borderRadius: BorderRadius.circular(size * .32),
+          boxShadow: [
+            BoxShadow(color: Vpn13Tokens.accent.withValues(alpha: .45), blurRadius: 36, spreadRadius: -6, offset: const Offset(0, 12)),
+            BoxShadow(color: Vpn13Tokens.accentCyan.withValues(alpha: .25), blurRadius: 50, spreadRadius: -10),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(size * .29),
+          child: Image.asset('assets/icon/vpn13_icon.jpg', fit: BoxFit.cover),
+        ),
+      );
+}
+
+/// Shown briefly while the saved access code is being restored.
+class _SplashScreen extends StatelessWidget {
+  const _SplashScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Vpn13Palette.of(context);
+    return Scaffold(
+      backgroundColor: p.background,
+      body: AmbientBackground(
+        mood: AmbientMood.working,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const _BrandMark(size: 84),
+              const SizedBox(height: 18),
+              Text('VPN13', style: TextStyle(color: p.ink, fontSize: 26, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 22),
+              SizedBox(
+                width: 120,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(minHeight: 3, color: p.accent, backgroundColor: p.surfaceStrong),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
