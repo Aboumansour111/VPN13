@@ -22,18 +22,23 @@ dev_dependencies:
   flutter_launcher_icons: ^0.14.4
 
 flutter_launcher_icons:
+  # The Android launcher resources are committed under android/app/src/main/res
+  # (adaptive foreground/background, vector monochrome layer, legacy and round
+  # mipmaps) and are generated from the vector master by the logo build script.
+  # This config reproduces equivalent PNG-based icons if re-run manually.
   android: true
   ios: false
-  image_path: assets/icon/vpn13_icon.jpg
-  adaptive_icon_background: "#001000"
-  adaptive_icon_foreground: assets/icon/vpn13_icon.jpg
-  adaptive_icon_foreground_inset: 12
+  image_path: assets/icon/vpn13_icon_1024.png
+  adaptive_icon_background: assets/icon/vpn13_adaptive_background.png
+  adaptive_icon_foreground: assets/icon/vpn13_adaptive_foreground.png
+  adaptive_icon_monochrome: assets/icon/vpn13_adaptive_monochrome.png
   min_sdk_android: 23
 
 flutter:
   uses-material-design: true
   assets:
-    - assets/icon/vpn13_icon.jpg
+    - assets/icon/vpn13_mark.png
+    - assets/icon/vpn13_mark_light.png
   fonts:
     - family: Vazirmatn
       fonts:

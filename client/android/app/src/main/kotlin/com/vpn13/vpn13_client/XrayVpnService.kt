@@ -37,6 +37,8 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
     @Volatile private var warmAetherLink: String? = null
     @Volatile private var activeAetherLink: String? = null
     @Volatile private var activeConfig: String? = null
+    /** Wall-clock start of the current routed session; drives the notification chronometer. */
+    @Volatile private var connectedSinceMillis = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -83,7 +85,8 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                     return START_NOT_STICKY
                 }
                 profileName = intent.getStringExtra(EXTRA_PROFILE_NAME)?.takeIf { it.isNotBlank() } ?: "VPN13"
-                startForeground(NOTIFICATION_ID, buildNotification())
+                connectedSinceMillis = 0L
+                startForeground(NOTIFICATION_ID, buildNotification(stateOverride = "connecting"))
                 val dnsAddress = intent.getStringExtra(EXTRA_DNS)?.takeIf { it.isNotBlank() } ?: "1.1.1.1"
                 val excludedApps = intent.getStringArrayListExtra(EXTRA_EXCLUDED_APPS) ?: arrayListOf()
                 val aetherLink = intent.getStringExtra(EXTRA_AETHER_LINK)
@@ -246,6 +249,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
 
             warmStandby = true
             warmAetherLink = aetherLink
+            connectedSinceMillis = 0L
             currentUploadSpeed = 0L
             currentDownloadSpeed = 0L
             publish("disconnected", "آماده‌باش فعال است؛ Psiphon و Aether روشن مانده‌اند")
@@ -299,6 +303,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             publish("error", "خطا در توقف هسته: ${error.message}")
         } finally {
             controller = null
+            connectedSinceMillis = 0L
             currentUploadSpeed = 0L
             currentDownloadSpeed = 0L
             currentUploadTotal = 0L
@@ -369,20 +374,36 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // Name/description updates apply to the existing channel; importance
+            // stays LOW (silent, no heads-up, no vibration).
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "VPN13 connection",
+                "وضعیت اتصال VPN13",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "VPN13 active tunnel status"
+                description = "نمایش وضعیت اتصال، سرور فعال، سرعت لحظه‌ای و دکمه قطع اتصال"
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+                enableLights(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
-    private fun buildNotification(): Notification {
-        val openApp = packageManager.getLaunchIntentForPackage(packageName)
+    /**
+     * Foreground-service notification in the «ترنج و لچک» style: white woven
+     * shamseh glyph in the status bar, gold accent, Persian status title, the
+     * server name in the header, live ↓/↑ rates, a system chronometer for the
+     * session length and a «قطع اتصال» action that stops (or, for Aether,
+     * parks in warm standby) exactly like the in-app button.
+     */
+    private fun buildNotification(stateOverride: String? = null): Notification {
+        val state = stateOverride ?: currentState
+        val openApp = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        }
         val pending = openApp?.let {
             PendingIntent.getActivity(
                 this,
@@ -391,41 +412,82 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
+        val stopPending = PendingIntent.getService(
+            this,
+            1314,
+            Intent(this, XrayVpnService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
+                .setPriority(Notification.PRIORITY_LOW)
+                .setSound(null)
         }
-        // Keep the persistent notification compact: show only live transfer rates.
-        // Session totals and detailed counters remain available on the in-app Statistics tab.
+        // First-strong isolates keep Persian numerals/units from reordering the arrows.
         fun isolated(value: String) = "\u2068$value\u2069"
-        val notificationText = if (warmStandby) {
-            "آماده‌باش فعال؛ Psiphon روشن است"
-        } else {
-            "↓ ${isolated(formatSpeed(currentDownloadSpeed))}   ↑ ${isolated(formatSpeed(currentUploadSpeed))}"
+        val server = isolated(profileName)
+        val connected = state == "connected" && !warmStandby
+        val title: String
+        val text: String
+        val details: String
+        when {
+            warmStandby -> {
+                title = "VPN13 • آماده‌باش"
+                text = "ترافیک دستگاه آزاد است؛ Psiphon و Aether روشن مانده‌اند"
+                details = "$text\nبرای اتصال دوباره برنامه را باز کنید یا «قطع کامل» را بزنید."
+            }
+            connected -> {
+                val rates = "↓ ${isolated(formatSpeed(currentDownloadSpeed))}   ↑ ${isolated(formatSpeed(currentUploadSpeed))}"
+                title = "VPN13 • متصل"
+                text = rates
+                details = "سرور: $server\n$rates\nمصرف این نشست: ↓ ${isolated(formatDataSize(currentDownloadTotal))}   ↑ ${isolated(formatDataSize(currentUploadTotal))}"
+            }
+            state == "disconnecting" -> {
+                title = "VPN13 • در حال قطع اتصال…"
+                text = server
+                details = text
+            }
+            else -> {
+                title = "VPN13 • در حال اتصال…"
+                text = "در حال برقراری تونل امن با $server"
+                details = text
+            }
         }
-        return builder
-            .setContentTitle(profileName)
-            .setContentText(notificationText)
-            .setStyle(Notification.BigTextStyle().bigText(notificationText).setBigContentTitle(profileName))
-            .setSmallIcon(applicationInfo.icon)
+        builder
+            .setSmallIcon(R.drawable.ic_stat_vpn13)
+            .setColor(if (connected) ACCENT_GOLD else ACCENT_TEAL)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSubText(profileName)
+            .setStyle(Notification.BigTextStyle().bigText(details).setBigContentTitle(title))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setLocalOnly(true)
             .setContentIntent(pending)
             .addAction(
-                android.R.drawable.ic_menu_close_clear_cancel,
-                if (warmStandby) "قطع کامل" else "قطع اتصال",
-                PendingIntent.getService(
-                    this,
-                    1314,
-                    Intent(this, XrayVpnService::class.java).setAction(ACTION_STOP),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_stat_vpn13),
+                    if (warmStandby) "قطع کامل" else "قطع اتصال",
+                    stopPending
+                ).build()
             )
-            .build()
+        if (connected && connectedSinceMillis > 0L) {
+            builder.setShowWhen(true).setWhen(connectedSinceMillis).setUsesChronometer(true)
+        } else {
+            builder.setShowWhen(false).setUsesChronometer(false)
+        }
+        if (state == "connecting" || state == "disconnecting") {
+            builder.setProgress(0, 0, true)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        return builder.build()
     }
 
     private fun startStatsPolling(core: CoreController, resetCounters: Boolean = true) {
@@ -517,8 +579,11 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
     }
 
     private fun publish(state: String, message: String) {
+        if (state == "connected" && connectedSinceMillis == 0L && !warmStandby) {
+            connectedSinceMillis = System.currentTimeMillis()
+        }
         publishEvent(state, message)
-        if (state == "connected" || state == "disconnecting" || warmStandby) {
+        if (state == "connected" || state == "connecting" || state == "disconnecting" || warmStandby) {
             val manager = getSystemService(NotificationManager::class.java)
             manager.notify(NOTIFICATION_ID, buildNotification())
         }
@@ -543,6 +608,9 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         const val EXTRA_EXCLUDED_APPS = "excluded_apps"
         private const val CHANNEL_ID = "vpn13_xray"
         private const val NOTIFICATION_ID = 1313
+        /** «ترنج و لچک» accents: gold when connected, deep turquoise otherwise. */
+        private const val ACCENT_GOLD = 0xFFC8952F.toInt()
+        private const val ACCENT_TEAL = 0xFF1E9E8E.toInt()
 
         @Volatile var eventSink: io.flutter.plugin.common.EventChannel.EventSink? = null
         @Volatile private var currentState = "disconnected"

@@ -13,6 +13,7 @@ import '../flag_asset.dart';
 import '../services/engine_router.dart';
 import '../services/native_xray.dart';
 import '../theme.dart';
+import '../widgets/brand.dart';
 import '../widgets/girih.dart';
 import '../widgets/premium.dart';
 
@@ -1112,17 +1113,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               corner: Alignment.topRight,
               size: _cornerSize,
               child: Stack(children: [
-                Positioned(
-                  top: 9,
-                  right: 9,
-                  child: Container(
-                    width: 42,
-                    height: 42,
-                    decoration: ShapeDecoration(
-                      shape: OctagonBorder(side: BorderSide(color: p.accent, width: 1.4)),
-                      image: const DecorationImage(image: AssetImage('assets/icon/vpn13_icon.jpg'), fit: BoxFit.cover),
-                    ),
-                  ),
+                const Positioned(
+                  top: 5,
+                  right: 5,
+                  child: Vpn13Mark(size: 50),
                 ),
               ]),
             ),
@@ -1133,7 +1127,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('VPN13', style: TextStyle(color: p.ink, fontSize: 20, fontWeight: FontWeight.w900, height: 1.1, letterSpacing: .5)),
+                const Vpn13Wordmark(fontSize: 20, letterSpacing: .5),
                 const SizedBox(height: 4),
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   AnimatedContainer(
@@ -2103,10 +2097,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('VPN13', style: TextStyle(color: p.ink, fontSize: 16, fontWeight: FontWeight.w900)),
+                const Vpn13Wordmark(fontSize: 16),
                 Text('نسخه ${AppConfig.version}', textDirection: TextDirection.rtl, style: TextStyle(color: p.inkMuted, fontSize: 12, fontWeight: FontWeight.w700)),
               ]),
             ),
+            const Vpn13Mark(size: 40),
           ]),
           const SizedBox(height: 10),
           Text(

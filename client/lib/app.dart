@@ -10,6 +10,7 @@ import 'config.dart';
 import 'flag_asset.dart';
 import 'screens/home.dart';
 import 'theme.dart';
+import 'widgets/brand.dart';
 import 'widgets/girih.dart';
 import 'widgets/premium.dart';
 
@@ -297,7 +298,7 @@ class _LoginScreenState extends State<_LoginScreen> {
                       children: [
                         const _BrandMark(size: 150),
                         const SizedBox(height: 8),
-                        Text('VPN13', style: TextStyle(color: p.ink, fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                        const Vpn13Wordmark(fontSize: 30, letterSpacing: 1),
                         Text('اتصال امن و پایدار', style: TextStyle(color: p.inkMuted, fontSize: 13, fontWeight: FontWeight.w600)),
                         const SizedBox(height: 22),
                         DecoratedBox(
@@ -468,7 +469,7 @@ class _LoginScreenState extends State<_LoginScreen> {
   }
 }
 
-/// App icon set in the well of a locked «شمسه» medallion.
+/// Brand mark on a soft halo, used on the login and splash screens.
 class _BrandMark extends StatelessWidget {
   const _BrandMark({required this.size});
 
@@ -479,33 +480,18 @@ class _BrandMark extends StatelessWidget {
     final p = Vpn13Palette.of(context);
     return SizedBox.square(
       dimension: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          RepaintBoundary(
-            child: CustomPaint(
-              size: Size.square(size),
-              painter: ShamsehPainter(
-                assembly: 1,
-                fill: .55,
-                spin: 0,
-                trace: 0,
-                lineColor: p.accent,
-                ringColor: p.accent.withValues(alpha: .5),
-                haloColor: p.accent,
-                fillColors: const [Color(0x00E2B45A), Color(0x332BB3A8), Color(0x99B98A35)],
-              ),
-            ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [
+              p.accent.withValues(alpha: p.isDark ? .20 : .16),
+              p.accent.withValues(alpha: 0),
+            ],
+            stops: const [.35, 1],
           ),
-          Container(
-            width: size * .36,
-            height: size * .36,
-            decoration: ShapeDecoration(
-              shape: OctagonBorder(side: BorderSide(color: p.accent, width: 1.6)),
-              image: const DecorationImage(image: AssetImage('assets/icon/vpn13_icon.jpg'), fit: BoxFit.cover),
-            ),
-          ),
-        ],
+        ),
+        child: Center(child: Vpn13Mark(size: size * .8)),
       ),
     );
   }
@@ -528,7 +514,7 @@ class _SplashScreen extends StatelessWidget {
             children: [
               const _BrandMark(size: 130),
               const SizedBox(height: 10),
-              Text('VPN13', style: TextStyle(color: p.ink, fontSize: 26, fontWeight: FontWeight.w900)),
+              const Vpn13Wordmark(fontSize: 26),
               const SizedBox(height: 22),
               SizedBox(
                 width: 120,
