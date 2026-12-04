@@ -41,7 +41,7 @@ android {
         versionCode = vpnVersionCode
         versionName = vpnVersionName
         buildConfigField("String", "SERVERS_URL", "\"https://script.google.com/macros/s/AKfycbyweBnmlmUIpqNN5D1-GdUxH7hqxj7FpEbwVhHkkat4ecczIml45SpqYSH3Icp49mNNBA/exec\"")
-        ndk { abiFilters += listOf("arm64-v8a") }
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
 
     buildFeatures {
@@ -61,7 +61,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true // Aether/Psiphon executables must be extracted to nativeLibraryDir
-            excludes += setOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")
+
         }
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
