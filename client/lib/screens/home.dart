@@ -13,6 +13,7 @@ import '../flag_asset.dart';
 import '../services/engine_router.dart';
 import '../services/native_xray.dart';
 import '../theme.dart';
+import '../widgets/girih.dart';
 import '../widgets/premium.dart';
 
 /// App-wide theme switch; persisted under the `vpn13_dark_mode` preference.
@@ -26,18 +27,21 @@ final ImageProvider _vpn13FlagImage = MemoryImage(base64Decode(vpn13FlagBase64))
 
 enum _OrbMode { idle, working, connected }
 
-/// The large central power button.
+/// «شمسه» — the connect control.
 ///
-/// * idle: calm glass orb with a blue rim.
-/// * working: rotating gradient arc plus expanding pulse rings.
-/// * connected: teal/green core with a slow breathing glow.
-class _PowerOrb extends StatefulWidget {
-  const _PowerOrb({
+/// * idle: eight glazed tiles hover slightly apart, outlined in gold.
+/// * working: the tiles drift in and lock, a bright arc traces the rim while
+///   the tunnel forms (tap again to cancel).
+/// * connected: the star is locked and glazed turquoise-gold; a thin
+///   16-point halo turns very slowly behind it.
+class _Shamseh extends StatefulWidget {
+  const _Shamseh({
     required this.mode,
     required this.waiting,
     required this.cancellable,
     required this.onTap,
     required this.semanticsLabel,
+    required this.size,
   });
 
   final _OrbMode mode;
@@ -45,19 +49,28 @@ class _PowerOrb extends StatefulWidget {
   final bool cancellable;
   final VoidCallback? onTap;
   final String semanticsLabel;
+  final double size;
 
   @override
-  State<_PowerOrb> createState() => _PowerOrbState();
+  State<_Shamseh> createState() => _ShamsehState();
 }
 
-class _PowerOrbState extends State<_PowerOrb> with TickerProviderStateMixin {
-  late final AnimationController _spin = AnimationController(
+class _ShamsehState extends State<_Shamseh> with TickerProviderStateMixin {
+  late final AnimationController _settle = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+  late final AnimationController _glaze = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+  late final AnimationController _trace = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 2200),
   );
-  late final AnimationController _breath = AnimationController(
+  late final AnimationController _halo = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 2400),
+    duration: const Duration(seconds: 60),
   );
   bool _pressed = false;
 
@@ -68,29 +81,37 @@ class _PowerOrbState extends State<_PowerOrb> with TickerProviderStateMixin {
   }
 
   @override
-  void didUpdateWidget(covariant _PowerOrb oldWidget) {
+  void didUpdateWidget(covariant _Shamseh oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.mode != widget.mode) _sync();
   }
 
   void _sync() {
-    if (widget.mode == _OrbMode.working) {
-      if (!_spin.isAnimating) _spin.repeat();
-    } else {
-      _spin.stop();
-    }
-    if (widget.mode == _OrbMode.connected) {
-      if (!_breath.isAnimating) _breath.repeat(reverse: true);
-    } else {
-      _breath.stop();
-      _breath.value = 0;
+    switch (widget.mode) {
+      case _OrbMode.idle:
+        _settle.animateTo(.5, curve: Curves.easeOutCubic);
+        _glaze.animateTo(0, curve: Curves.easeOut);
+        _trace.stop();
+        _halo.stop();
+      case _OrbMode.working:
+        _settle.animateTo(.62, curve: Curves.easeOutCubic);
+        _glaze.animateTo(0, curve: Curves.easeOut);
+        if (!_trace.isAnimating) _trace.repeat();
+        _halo.stop();
+      case _OrbMode.connected:
+        _settle.animateTo(1, curve: Curves.easeOutBack);
+        _glaze.animateTo(1, curve: Curves.easeOutCubic);
+        _trace.stop();
+        if (!_halo.isAnimating) _halo.repeat();
     }
   }
 
   @override
   void dispose() {
-    _spin.dispose();
-    _breath.dispose();
+    _settle.dispose();
+    _glaze.dispose();
+    _trace.dispose();
+    _halo.dispose();
     super.dispose();
   }
 
@@ -102,205 +123,112 @@ class _PowerOrbState extends State<_PowerOrb> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final p = Vpn13Palette.of(context);
     final mode = widget.mode;
-    const core = 152.0;
-    const track = 184.0;
-
-    final Gradient coreGradient = switch (mode) {
-      _OrbMode.connected => Vpn13Tokens.connectedGradient,
-      _OrbMode.working => Vpn13Tokens.accentGradient,
-      _OrbMode.idle => LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: p.isDark
-              ? const [Color(0xFF1B2547), Color(0xFF0C1226)]
-              : const [Colors.white, Color(0xFFE6EDFF)],
-        ),
-    };
-    final glow = switch (mode) {
-      _OrbMode.connected => p.success,
-      _OrbMode.working => Vpn13Tokens.accentCyan,
-      _OrbMode.idle => p.accent,
-    };
+    final enabled = widget.onTap != null;
+    final connected = mode == _OrbMode.connected;
+    final working = mode == _OrbMode.working;
+    final line = connected ? p.success : p.accent;
+    final IconData icon;
+    final String label;
+    if (widget.waiting) {
+      icon = Icons.hourglass_top_rounded;
+      label = 'صبر کنید';
+    } else if (widget.cancellable) {
+      icon = Icons.close_rounded;
+      label = 'لغو';
+    } else if (connected) {
+      icon = Icons.verified_user_rounded;
+      label = 'قطع';
+    } else {
+      icon = Icons.power_settings_new_rounded;
+      label = 'اتصال';
+    }
+    final wellSize = widget.size * .40;
 
     return Semantics(
       button: true,
-      enabled: widget.onTap != null,
+      enabled: enabled,
       label: widget.semanticsLabel,
       child: GestureDetector(
-        onTapDown: widget.onTap == null ? null : (_) => _setPressed(true),
-        onTapUp: widget.onTap == null ? null : (_) => _setPressed(false),
-        onTapCancel: () => _setPressed(false),
-        onTap: widget.onTap == null
-            ? null
-            : () {
+        onTapDown: enabled ? (_) => _setPressed(true) : null,
+        onTapUp: enabled ? (_) => _setPressed(false) : null,
+        onTapCancel: enabled ? () => _setPressed(false) : null,
+        onTap: enabled
+            ? () {
                 HapticFeedback.mediumImpact();
                 widget.onTap!();
-              },
-        child: SizedBox(
-          width: 270,
-          height: 270,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // Pulse rings while connecting.
-              if (mode == _OrbMode.working)
-                AnimatedBuilder(
-                  animation: _spin,
-                  builder: (context, _) => Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      for (var i = 0; i < 3; i++)
-                        Builder(builder: (context) {
-                          final t = (_spin.value + i / 3) % 1;
-                          final size = track + t * 86;
-                          return Container(
-                            width: size,
-                            height: size,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Vpn13Tokens.accentCyan.withValues(alpha: (1 - t) * .55),
-                                width: 1.6,
-                              ),
-                            ),
-                          );
-                        }),
-                    ],
+              }
+            : null,
+        child: AnimatedScale(
+          scale: _pressed ? .95 : 1,
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          child: SizedBox.square(
+            dimension: widget.size,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                RepaintBoundary(
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge([_settle, _glaze, _trace, _halo]),
+                    builder: (context, _) {
+                      final breathe = working ? (.5 - .5 * math.cos(_trace.value * 2 * math.pi)) : 0.0;
+                      return CustomPaint(
+                        size: Size.square(widget.size),
+                        painter: ShamsehPainter(
+                          assembly: (_settle.value + breathe * .38).clamp(0, 1).toDouble(),
+                          fill: _glaze.value,
+                          spin: connected ? _halo.value : _trace.value * .15,
+                          trace: _trace.value,
+                          showTrace: working,
+                          lineColor: line,
+                          ringColor: p.accent.withValues(alpha: p.isDark ? .45 : .55),
+                          haloColor: connected ? p.success : p.accent,
+                          fillColors: p.isDark
+                              ? const [Color(0xFF7FF0CF), Color(0xFF2BB3A8), Color(0xFFB98A35)]
+                              : const [Color(0xFF9BE7D2), Color(0xFF2BB3A8), Color(0xFFD8A443)],
+                        ),
+                      );
+                    },
                   ),
                 ),
-              // Breathing halo when connected.
-              if (mode == _OrbMode.connected)
-                AnimatedBuilder(
-                  animation: _breath,
-                  builder: (context, _) {
-                    final b = Curves.easeInOut.transform(_breath.value);
-                    final size = 236 + b * 26;
-                    return Container(
-                      width: size,
-                      height: size,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            p.success.withValues(alpha: .30 + b * .12),
-                            p.success.withValues(alpha: 0),
-                          ],
+                // The octagonal well with the action label.
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 500),
+                  curve: Curves.easeOutCubic,
+                  width: wellSize,
+                  height: wellSize,
+                  decoration: ShapeDecoration(
+                    color: connected
+                        ? (p.isDark ? const Color(0xFF0B2B27) : const Color(0xFFFFFCF6))
+                        : (p.isDark ? const Color(0xFF0C2624) : const Color(0xFFFFFCF6)),
+                    shape: OctagonBorder(side: BorderSide(color: line.withValues(alpha: .7), width: 1.4)),
+                    shadows: [
+                      BoxShadow(color: line.withValues(alpha: connected ? .35 : .18), blurRadius: 24, spreadRadius: -4),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 280),
+                        transitionBuilder: (child, a) => ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: child)),
+                        child: Icon(icon, key: ValueKey(icon), size: wellSize * .34, color: enabled || widget.waiting ? line : p.inkFaint),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          color: enabled || widget.waiting ? p.ink : p.inkFaint,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                          height: 1.3,
                         ),
                       ),
-                    );
-                  },
-                ),
-              // Idle outer hairline.
-              if (mode == _OrbMode.idle)
-                Container(
-                  width: 238,
-                  height: 238,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: p.border),
-                    gradient: RadialGradient(
-                      colors: [p.accent.withValues(alpha: .10), p.accent.withValues(alpha: 0)],
-                    ),
-                  ),
-                ),
-              // Track ring.
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 500),
-                width: track,
-                height: track,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: p.isDark ? Colors.white.withValues(alpha: .03) : Colors.white.withValues(alpha: .5),
-                  border: Border.all(
-                    color: mode == _OrbMode.connected
-                        ? p.success.withValues(alpha: .55)
-                        : p.borderStrong,
-                    width: 1.4,
-                  ),
-                ),
-              ),
-              // Rotating gradient arc while working.
-              if (mode == _OrbMode.working)
-                AnimatedBuilder(
-                  animation: _spin,
-                  builder: (context, child) => Transform.rotate(
-                    angle: _spin.value * 2 * math.pi,
-                    child: child,
-                  ),
-                  child: Container(
-                    width: track,
-                    height: track,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: SweepGradient(
-                        colors: [
-                          Color(0x003D7BFF),
-                          Color(0x003D7BFF),
-                          Vpn13Tokens.accent,
-                          Vpn13Tokens.accentCyan,
-                          Color(0x0022D3EE),
-                        ],
-                        stops: [0, .45, .75, .97, 1],
-                      ),
-                    ),
-                  ),
-                ),
-              // Core.
-              AnimatedScale(
-                scale: _pressed ? .94 : 1,
-                duration: const Duration(milliseconds: 140),
-                curve: Curves.easeOut,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 520),
-                  curve: Curves.easeOutCubic,
-                  width: core,
-                  height: core,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: coreGradient,
-                    border: Border.all(
-                      color: mode == _OrbMode.idle
-                          ? p.accent.withValues(alpha: .55)
-                          : Colors.white.withValues(alpha: .28),
-                      width: 1.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: glow.withValues(alpha: mode == _OrbMode.idle ? .28 : .55),
-                        blurRadius: mode == _OrbMode.idle ? 30 : 46,
-                        spreadRadius: mode == _OrbMode.idle ? -4 : 0,
-                      ),
-                      BoxShadow(color: p.shadow, blurRadius: 30, offset: const Offset(0, 10), spreadRadius: -16),
                     ],
                   ),
-                  child: Center(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 260),
-                      transitionBuilder: (child, animation) => ScaleTransition(
-                        scale: animation,
-                        child: FadeTransition(opacity: animation, child: child),
-                      ),
-                      child: widget.waiting
-                          ? const SizedBox(
-                              key: ValueKey('orb-wait'),
-                              width: 46,
-                              height: 46,
-                              child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white),
-                            )
-                          : Icon(
-                              widget.cancellable ? Icons.close_rounded : Icons.power_settings_new_rounded,
-                              key: ValueKey('orb-${mode.name}-${widget.cancellable}'),
-                              size: 62,
-                              color: mode == _OrbMode.idle ? p.accent : Colors.white,
-                              shadows: [
-                                Shadow(color: glow.withValues(alpha: .6), blurRadius: 18),
-                              ],
-                            ),
-                    ),
-                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -678,7 +606,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   DateTime? connectedAt;
   Duration elapsed = Duration.zero;
   _VpnStatus status = _VpnStatus.disconnected;
-  int _activeTab = 0;
+  // Recent download speeds for the observatory trace (presentation only).
+  final List<double> _speedHistory = [];
+  // Context of an open chamber, so snack bars show above the sheet.
+  BuildContext? _chamberContext;
   String _serverQuery = '';
 
   String dnsAddress = '1.1.1.1';
@@ -772,7 +703,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         downloadSpeed = _number(event['downloadSpeed']);
         uploadTotal = _number(event['uploadTotal']);
         downloadTotal = _number(event['downloadTotal']);
-        if (stateName == 'connected') connectionError = null;
+        if (stateName == 'connected') {
+          connectionError = null;
+          _speedHistory.add(downloadSpeed.toDouble());
+          if (_speedHistory.length > 48) _speedHistory.removeAt(0);
+        }
       });
     }
   }
@@ -1030,8 +965,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  ScaffoldMessengerState get _messenger {
+    final chamber = _chamberContext;
+    if (chamber != null && chamber.mounted) return ScaffoldMessenger.of(chamber);
+    return ScaffoldMessenger.of(context);
+  }
+
   void message(String value) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    _messenger.showSnackBar(
       SnackBar(
         content: Text(value),
         behavior: SnackBarBehavior.floating,
@@ -1078,82 +1019,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           (s.description ?? '').toLowerCase().contains(_serverQuery))
       .toList();
 
-  static const _bottomInset = 124.0;
+  static const _salavat = 'اللهم صل علی محمد و آل محمد الائمه و المهدیین و سلم تسلیما';
+  static const _cornerSize = 76.0;
+  static const _dockSize = 116.0;
+
+  // ───────────────────────── Layout: «ترنج و لچک» ─────────────────────────
+  //
+  // The screen is composed like a carpet / tiled book cover:
+  //   top corners  (لچک)  → brand + status, and the «البیعة لله» flag
+  //   inscription  (کتیبه) → the salavat
+  //   medallion    (ترنج)  → connect / cancel / disconnect
+  //   bottom corners (لچک) → server chamber (thumb side) and settings
+  //   bottom cartouche     → live traffic, opens the observatory (آمار)
+  // Secondary screens open as mihrab-arched chambers rising from below.
 
   @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: _activeTab == 0,
-        onPopInvokedWithResult: (didPop, result) {
-          if (!didPop && _activeTab != 0 && mounted) {
-            setState(() => _activeTab = 0);
-          }
-        },
-        child: Scaffold(
-          extendBody: true,
-          backgroundColor: _p.background,
-          body: AmbientBackground(
-            mood: _mood,
-            child: SafeArea(
-              bottom: false,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 380),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween<Offset>(begin: const Offset(0, .025), end: Offset.zero).animate(animation),
-                    child: child,
-                  ),
-                ),
-                child: KeyedSubtree(
-                  key: ValueKey<int>(_activeTab),
-                  child: switch (_activeTab) {
-                    0 => _homePage(),
-                    1 => _serversPage(),
-                    2 => _statsPage(),
-                    _ => _settingsPage(),
-                  },
-                ),
-              ),
-            ),
-          ),
-          bottomNavigationBar: _bottomNav(),
-        ),
-      );
-
-  // ── Bottom navigation: floating glass pill ──
-
-  Widget _bottomNav() {
+  Widget build(BuildContext context) {
     final p = _p;
-    const items = [
-      (Icons.power_settings_new_rounded, Icons.power_settings_new_rounded, 'خانه'),
-      (Icons.public_outlined, Icons.public_rounded, 'سرورها'),
-      (Icons.insights_outlined, Icons.insights_rounded, 'آمار'),
-      (Icons.tune_outlined, Icons.tune_rounded, 'تنظیمات'),
-    ];
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
-        child: GlassCard(
-          blur: true,
-          radius: 28,
-          color: p.isDark ? const Color(0xCC0B1224) : const Color(0xD9FFFFFF),
-          borderColor: p.borderStrong,
-          padding: const EdgeInsets.all(6),
-          child: Row(
+    return Scaffold(
+      backgroundColor: p.background,
+      body: AmbientBackground(
+        mood: _mood,
+        child: SafeArea(
+          child: Column(
             children: [
-              for (var i = 0; i < items.length; i++)
-                Expanded(
-                  child: _navItem(
-                    index: i,
-                    icon: items[i].$1,
-                    selectedIcon: items[i].$2,
-                    label: items[i].$3,
-                  ),
-                ),
+              _crown(),
+              Expanded(child: _field()),
+              _dock(),
             ],
           ),
         ),
@@ -1161,66 +1053,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _navItem({
-    required int index,
-    required IconData icon,
-    required IconData selectedIcon,
-    required String label,
+  Widget _corner({
+    required Alignment corner,
+    required double size,
+    required Widget child,
+    VoidCallback? onTap,
+    String? semantics,
+    double highlight = 0,
   }) {
     final p = _p;
-    final selectedTab = _activeTab == index;
-    return Semantics(
-      selected: selectedTab,
-      button: true,
-      label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (_activeTab == index) return;
-          HapticFeedback.selectionClick();
-          setState(() => _activeTab = index);
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 320),
-          curve: Curves.easeOutCubic,
-          height: 56,
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          decoration: BoxDecoration(
-            gradient: selectedTab ? Vpn13Tokens.accentGradient : null,
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: [
-              if (selectedTab)
-                BoxShadow(
-                  color: Vpn13Tokens.accent.withValues(alpha: .4),
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                  spreadRadius: -6,
-                ),
-            ],
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(selectedTab ? selectedIcon : icon, size: 22, color: selectedTab ? Colors.white : p.inkMuted),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: selectedTab ? FontWeight.w800 : FontWeight.w600,
-                  color: selectedTab ? Colors.white : p.inkMuted,
-                ),
-              ),
-            ],
-          ),
+    Widget body = SizedBox.square(
+      dimension: size,
+      child: CustomPaint(
+        painter: LachakPainter(
+          corner: corner,
+          fill: p.isDark ? const Color(0xFF0D2C2A) : const Color(0xFFFFFAF0),
+          line: p.accent.withValues(alpha: p.isDark ? .55 : .65),
+          highlight: highlight,
         ),
+        child: child,
       ),
     );
+    if (onTap != null) {
+      body = ClipPath(
+        clipper: QuarterDiscClipper(corner),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(onTap: onTap, child: body),
+        ),
+      );
+    }
+    return Semantics(button: onTap != null, label: semantics, child: body);
   }
 
-  // ── Shared header pieces ──
-
-  Widget _topBar() {
+  Widget _crown() {
     final p = _p;
     final dotColor = connected
         ? p.success
@@ -1229,414 +1095,528 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             : p.inkFaint;
     final label = connected
         ? 'آنلاین'
-        : status == _VpnStatus.connecting
+        : status == _VpnStatus.connecting || _canCancel
             ? 'در حال اتصال'
             : status == _VpnStatus.disconnecting
                 ? 'در حال قطع'
                 : 'آفلاین';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 6, 2, 10),
-      child: Row(children: [
-        Container(
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            gradient: Vpn13Tokens.accentGradient,
-            borderRadius: BorderRadius.circular(15),
-            boxShadow: [
-              BoxShadow(color: Vpn13Tokens.accent.withValues(alpha: .35), blurRadius: 16, spreadRadius: -4),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(13),
-            child: Image.asset('assets/icon/vpn13_icon.jpg', width: 42, height: 42, fit: BoxFit.cover),
-          ),
-        ),
-        const SizedBox(width: 11),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('VPN13', style: TextStyle(color: p.ink, fontSize: 20, fontWeight: FontWeight.w900, height: 1.2)),
-              const SizedBox(height: 2),
-              Row(children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 400),
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: dotColor,
-                    shape: BoxShape.circle,
-                    boxShadow: [BoxShadow(color: dotColor.withValues(alpha: .7), blurRadius: 8)],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  child: Text(
-                    label,
-                    key: ValueKey(label),
-                    style: TextStyle(color: p.inkMuted, fontSize: 11, fontWeight: FontWeight.w700),
+    return SizedBox(
+      height: _cornerSize,
+      child: Stack(
+        children: [
+          // Brand corner (top-right, reading start).
+          Positioned(
+            top: 0,
+            right: 0,
+            child: _corner(
+              corner: Alignment.topRight,
+              size: _cornerSize,
+              child: Stack(children: [
+                Positioned(
+                  top: 9,
+                  right: 9,
+                  child: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: ShapeDecoration(
+                      shape: OctagonBorder(side: BorderSide(color: p.accent, width: 1.4)),
+                      image: const DecorationImage(image: AssetImage('assets/icon/vpn13_icon.jpg'), fit: BoxFit.cover),
+                    ),
                   ),
                 ),
               ]),
-            ],
-          ),
-        ),
-        IconButton(
-          tooltip: _darkMode ? 'فعال‌کردن تم روشن' : 'فعال‌کردن تم تیره',
-          onPressed: _toggleDarkMode,
-          style: IconButton.styleFrom(
-            backgroundColor: p.surface,
-            side: BorderSide(color: p.border),
-          ),
-          icon: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
-            transitionBuilder: (child, animation) => RotationTransition(
-              turns: Tween<double>(begin: .75, end: 1).animate(animation),
-              child: FadeTransition(opacity: animation, child: child),
-            ),
-            child: Icon(
-              _darkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-              key: ValueKey(_darkMode),
-              size: 20,
-              color: _darkMode ? p.warning : p.inkMuted,
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        RepaintBoundary(
-          child: Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: p.surface,
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: p.border),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Image(image: _vpn13FlagImage, width: 36, height: 22, fit: BoxFit.cover, gaplessPlayback: true),
+          Positioned(
+            top: 12,
+            right: _cornerSize + 4,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('VPN13', style: TextStyle(color: p.ink, fontSize: 20, fontWeight: FontWeight.w900, height: 1.1, letterSpacing: .5)),
+                const SizedBox(height: 4),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 400),
+                    width: 8,
+                    height: 8,
+                    decoration: ShapeDecoration(color: dotColor, shape: const OctagonBorder()),
+                  ),
+                  const SizedBox(width: 6),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: Text(label, key: ValueKey(label), style: TextStyle(color: p.inkMuted, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                  ),
+                ]),
+              ],
             ),
           ),
-        ),
-      ]),
+          // Flag corner (top-left): «البیعة لله».
+          Positioned(
+            top: 0,
+            left: 0,
+            child: _corner(
+              corner: Alignment.topLeft,
+              size: _cornerSize,
+              semantics: 'پرچم البیعة لله',
+              child: Stack(children: [
+                Positioned(
+                  top: 12,
+                  left: 9,
+                  child: RepaintBoundary(
+                    child: Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        color: p.isDark ? const Color(0xFF0A2220) : Colors.white,
+                        borderRadius: BorderRadius.circular(5),
+                        border: Border.all(color: p.accent.withValues(alpha: .6)),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: Image(image: _vpn13FlagImage, width: 44, height: 28, fit: BoxFit.cover, gaplessPlayback: true),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+          Positioned(
+            top: 10,
+            left: _cornerSize + 2,
+            child: IconButton(
+              tooltip: _darkMode ? 'فعال‌کردن تم روشن' : 'فعال‌کردن تم تیره',
+              onPressed: _toggleDarkMode,
+              icon: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                transitionBuilder: (child, animation) => RotationTransition(
+                  turns: Tween<double>(begin: .75, end: 1).animate(animation),
+                  child: FadeTransition(opacity: animation, child: child),
+                ),
+                child: Icon(
+                  _darkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                  key: ValueKey(_darkMode),
+                  size: 21,
+                  color: p.accent,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _pageHeader(String eyebrow, String title, String subtitle) {
-    final p = _p;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 10, 4, 18),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ShaderMask(
-          shaderCallback: (rect) => Vpn13Tokens.accentGradient.createShader(rect),
-          child: Text(eyebrow, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
-        ),
-        const SizedBox(height: 6),
-        Text(title, style: TextStyle(color: p.ink, fontSize: 26, fontWeight: FontWeight.w900, height: 1.3)),
-        const SizedBox(height: 6),
-        Text(subtitle, style: TextStyle(color: p.inkMuted, fontSize: 12.5, height: 1.7)),
-      ]),
-    );
-  }
-
-  Widget _errorPanel(String details) => _ErrorCard(key: ValueKey(details), details: details);
-
-  // ── Home ──
-
-  Widget _homePage() {
+  Widget _field() {
     final p = _p;
     final active = connected;
     final canCancel = _canCancel;
     final waiting = _waiting;
     final statusLabel = active
-        ? 'اتصال برقرار است'
+        ? 'تونل برقرار است'
         : _checkingHandshake
-            ? 'در حال بررسی سرور…'
-            : status == _VpnStatus.connecting
-                ? 'در حال اتصال…'
+            ? 'در حال سنجش سرور…'
+            : status == _VpnStatus.connecting || canCancel
+                ? 'تونل در حال شکل‌گیری…'
                 : status == _VpnStatus.disconnecting
-                    ? 'در حال قطع اتصال…'
+                    ? 'در حال بستن تونل…'
                     : 'آماده اتصال';
     final hint = selected == null
-        ? 'ابتدا سرور را انتخاب کنید'
+        ? 'ابتدا از گوشهٔ پایین، سرور را انتخاب کنید'
         : canCancel
-            ? 'برای لغو فرایند اتصال، دکمه مرکزی را لمس کنید'
+            ? 'برای لغو، دوباره شمسه را لمس کنید'
             : active
-                ? 'برای قطع اتصال لمس کنید؛ برای تغییر مسیر، سرور دیگری انتخاب کنید'
-                : 'برای اتصال، دکمه مرکزی را لمس کنید';
-    final statusColor = active ? p.success : (canCancel || waiting) ? Vpn13Tokens.accentCyan : p.inkMuted;
+                ? 'برای قطع، شمسه را لمس کنید'
+                : 'برای اتصال، شمسه را لمس کنید';
 
-    return RefreshIndicator(
-      onRefresh: () => loadServers(force: true),
-      child: ListView(
-        primary: false,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, _bottomInset),
-        children: [
-          _EntranceMotion(child: _topBar()),
-          _EntranceMotion(
-            delay: const Duration(milliseconds: 40),
-            child: GlassCard(
-              radius: 999,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-              child: Row(children: [
-                Icon(Icons.auto_awesome_rounded, color: p.accent, size: 16),
-                const SizedBox(width: 9),
-                Expanded(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final medallion = math.min(constraints.maxWidth - 64, 272.0).clamp(200.0, 272.0);
+        return RefreshIndicator(
+          onRefresh: () => loadServers(force: true),
+          child: ListView(
+            primary: false,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
+            children: [
+              _EntranceMotion(
+                child: InscriptionBand(
                   child: Text(
-                    'اللهم صل علی محمد و آل محمد الائمه و المهدیین و سلم تسلیما',
+                    _salavat,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: p.ink.withValues(alpha: .86), fontSize: 11.5, height: 1.8, fontWeight: FontWeight.w700),
+                    style: TextStyle(color: p.accent, fontSize: 12.5, height: 1.8, fontWeight: FontWeight.w800),
                   ),
                 ),
-                const SizedBox(width: 9),
-                Icon(Icons.auto_awesome_rounded, color: p.accent, size: 16),
-              ]),
-            ),
-          ),
-          const SizedBox(height: 22),
-          _EntranceMotion(
-            delay: const Duration(milliseconds: 90),
-            child: Column(children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 400),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: .12),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: statusColor.withValues(alpha: .3)),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(active ? Icons.verified_user_rounded : Icons.shield_outlined, size: 14, color: statusColor),
-                  const SizedBox(width: 6),
+              ),
+              const SizedBox(height: 14),
+              _EntranceMotion(
+                delay: const Duration(milliseconds: 60),
+                child: Column(children: [
                   Text(
-                    active ? 'ترافیک شما رمزنگاری شده است' : 'وضعیت امنیت اتصال',
-                    style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.w800),
+                    active ? 'ترافیک شما رمزنگاری شده است' : 'وضعیت تونل',
+                    style: TextStyle(color: active ? p.success : p.inkMuted, fontSize: 11.5, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 2),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 280),
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(begin: const Offset(0, .3), end: Offset.zero).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: Text(
+                      statusLabel,
+                      key: ValueKey(statusLabel),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: p.ink, fontSize: 23, fontWeight: FontWeight.w900),
+                    ),
                   ),
                 ]),
               ),
-              const SizedBox(height: 10),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 280),
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween<Offset>(begin: const Offset(0, .3), end: Offset.zero).animate(animation),
-                    child: child,
+              const SizedBox(height: 6),
+              _EntranceMotion(
+                delay: const Duration(milliseconds: 110),
+                child: Center(
+                  child: _Shamseh(
+                    size: medallion,
+                    mode: active
+                        ? _OrbMode.connected
+                        : (canCancel || waiting)
+                            ? _OrbMode.working
+                            : _OrbMode.idle,
+                    waiting: waiting,
+                    cancellable: canCancel && !active,
+                    semanticsLabel: active ? 'قطع اتصال' : canCancel ? 'لغو اتصال' : 'اتصال',
+                    onTap: waiting || selected == null ? null : (active || canCancel ? disconnect : connect),
                   ),
                 ),
-                child: Text(
-                  statusLabel,
-                  key: ValueKey(statusLabel),
-                  style: TextStyle(color: p.ink, fontSize: 24, fontWeight: FontWeight.w900),
-                ),
               ),
-            ]),
+              const SizedBox(height: 4),
+              _EntranceMotion(
+                delay: const Duration(milliseconds: 160),
+                child: _triptych(),
+              ),
+              const SizedBox(height: 8),
+              Text(hint, textAlign: TextAlign.center, style: TextStyle(color: p.inkMuted, fontSize: 12, height: 1.6)),
+              const SizedBox(height: 14),
+              _EntranceMotion(
+                delay: const Duration(milliseconds: 210),
+                child: _selectedServerCard(),
+              ),
+              if (connectionError != null) ...[
+                const SizedBox(height: 12),
+                _errorPanel(connectionError!),
+              ],
+              if (error != null) ...[
+                const SizedBox(height: 12),
+                _errorPanel(error!),
+              ],
+            ],
           ),
-          const SizedBox(height: 4),
-          _EntranceMotion(
-            delay: const Duration(milliseconds: 130),
-            child: Center(
-              child: _PowerOrb(
-                mode: active
-                    ? _OrbMode.connected
-                    : (canCancel || waiting)
-                        ? _OrbMode.working
-                        : _OrbMode.idle,
-                waiting: waiting,
-                cancellable: canCancel && !active,
-                semanticsLabel: active ? 'قطع اتصال' : canCancel ? 'لغو اتصال' : 'اتصال',
-                onTap: waiting || selected == null ? null : (active || canCancel ? disconnect : connect),
+        );
+      },
+    );
+  }
+
+  /// Download · timer · upload, read as one line under the medallion.
+  Widget _triptych() {
+    final p = _p;
+    final active = connected;
+    Widget side(String label, num speed, IconData icon, Color color) => Column(
+          children: [
+            Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 14, color: color),
+              const SizedBox(width: 3),
+              Text(label, style: TextStyle(color: p.inkMuted, fontSize: 11, fontWeight: FontWeight.w700)),
+            ]),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                speedText(speed),
+                textDirection: TextDirection.ltr,
+                style: TextStyle(color: p.ink, fontSize: 14, fontWeight: FontWeight.w800, fontFeatures: Vpn13Tokens.tabular),
               ),
             ),
-          ),
-          _EntranceMotion(
-            delay: const Duration(milliseconds: 170),
-            child: Column(children: [
-              AnimatedDefaultTextStyle(
+          ],
+        );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(child: side('دانلود', downloadSpeed, Icons.south_rounded, Vpn13Tokens.turquoise)),
+        Container(width: 1, height: 34, color: p.border),
+        Expanded(
+          flex: 2,
+          child: Column(children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: AnimatedDefaultTextStyle(
                 duration: const Duration(milliseconds: 400),
                 style: TextStyle(
                   fontFamily: Vpn13Tokens.fontFamily,
                   color: active ? p.ink : p.inkFaint,
-                  fontSize: 36,
+                  fontSize: 32,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: 1.5,
+                  letterSpacing: 1.2,
+                  height: 1.2,
                   fontFeatures: Vpn13Tokens.tabular,
                 ),
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Text(durationText(elapsed)),
+                child: Text(durationText(elapsed), textDirection: TextDirection.ltr),
+              ),
+            ),
+            Text(
+              _connectionPingMs == null ? 'مدت اتصال' : 'مدت اتصال • پینگ \u2066$_connectionPingMs ms\u2069',
+              style: TextStyle(color: p.inkMuted, fontSize: 11, fontWeight: FontWeight.w600),
+            ),
+          ]),
+        ),
+        Container(width: 1, height: 34, color: p.border),
+        Expanded(child: side('آپلود', uploadSpeed, Icons.north_rounded, Vpn13Tokens.lapis)),
+      ],
+    );
+  }
+
+  Widget _dock() {
+    final p = _p;
+    return SizedBox(
+      height: _dockSize,
+      child: Stack(
+        children: [
+          // Thumb side (bottom-right): the server chamber.
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: _corner(
+              corner: Alignment.bottomRight,
+              size: _dockSize,
+              semantics: 'سرورها',
+              onTap: _openServerSheet,
+              child: Stack(children: [
+                Positioned(
+                  right: 12,
+                  bottom: 8,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.public_rounded, color: p.accent, size: 26),
+                    const SizedBox(height: 2),
+                    Text('سرورها', style: TextStyle(color: p.ink, fontSize: 12.5, fontWeight: FontWeight.w900)),
+                    Text('${servers.length} مسیر', style: TextStyle(color: p.inkMuted, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                  ]),
                 ),
-              ),
-              Text('مدت اتصال', style: TextStyle(color: p.inkMuted, fontSize: 11, fontWeight: FontWeight.w600)),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 250),
-                child: _connectionPingMs == null
-                    ? const SizedBox(width: double.infinity)
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: Center(child: _pingBadge(_connectionPingMs, prefix: 'پینگ اتصال')),
-                      ),
-              ),
-              const SizedBox(height: 10),
-              Text(hint, textAlign: TextAlign.center, style: TextStyle(color: p.inkMuted, fontSize: 12, height: 1.6)),
-            ]),
-          ),
-          const SizedBox(height: 20),
-          _EntranceMotion(
-            delay: const Duration(milliseconds: 210),
-            child: Row(children: [
-              Expanded(child: _liveSpeed('دانلود', downloadSpeed, Icons.south_rounded, Vpn13Tokens.accentCyan)),
-              const SizedBox(width: 12),
-              Expanded(child: _liveSpeed('آپلود', uploadSpeed, Icons.north_rounded, Vpn13Tokens.accentViolet)),
-            ]),
-          ),
-          const SizedBox(height: 12),
-          _EntranceMotion(
-            delay: const Duration(milliseconds: 250),
-            child: _selectedServerCard(),
-          ),
-          if (connectionError != null) ...[
-            const SizedBox(height: 12),
-            _errorPanel(connectionError!),
-          ],
-          if (error != null) ...[
-            const SizedBox(height: 12),
-            _errorPanel(error!),
-          ],
-          const SizedBox(height: 14),
-          Center(
-            child: TextButton.icon(
-              onPressed: () => loadServers(force: true),
-              icon: const Icon(Icons.sync_rounded, size: 18),
-              label: const Text('به‌روزرسانی فهرست سرورها'),
+              ]),
             ),
           ),
-          Center(
-            child: Text('VPN13  •  Xray Core', style: TextStyle(color: p.inkFaint, fontSize: 11, fontWeight: FontWeight.w600)),
+          Positioned(
+            left: 0,
+            bottom: 0,
+            child: _corner(
+              corner: Alignment.bottomLeft,
+              size: _dockSize,
+              semantics: 'تنظیمات',
+              onTap: _openSettingsSheet,
+              child: Stack(children: [
+                Positioned(
+                  left: 12,
+                  bottom: 8,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.tune_rounded, color: p.accent, size: 26),
+                    const SizedBox(height: 2),
+                    Text('تنظیمات', style: TextStyle(color: p.ink, fontSize: 12.5, fontWeight: FontWeight.w900)),
+                    Text('DNS • تونل', style: TextStyle(color: p.inkMuted, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+          // Centre: the observatory cartouche.
+          Positioned(
+            left: _dockSize - 14,
+            right: _dockSize - 14,
+            bottom: 14,
+            child: Semantics(
+              button: true,
+              label: 'آمار و مصرف',
+              child: Material(
+                type: MaterialType.transparency,
+                shape: CartoucheBorder(color: p.accent.withValues(alpha: .7)),
+                clipBehavior: Clip.antiAlias,
+                color: p.isDark ? const Color(0xFF0D2C2A) : const Color(0xFFFFFAF0),
+                child: InkWell(
+                  onTap: _openStatsSheet,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(Icons.explore_outlined, size: 16, color: p.accent),
+                        const SizedBox(width: 5),
+                        Flexible(child: Text('رصدخانه', overflow: TextOverflow.ellipsis, style: TextStyle(color: p.ink, fontSize: 12.5, fontWeight: FontWeight.w900))),
+                      ]),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          bytesText(uploadTotal + downloadTotal),
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(color: p.inkMuted, fontSize: 11.5, fontWeight: FontWeight.w700, fontFeatures: Vpn13Tokens.tabular),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _liveSpeed(String label, num speed, IconData icon, Color color) {
-    final p = _p;
-    return GlassCard(
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
-      radius: Vpn13Tokens.radiusMd,
-      child: Row(children: [
-        IconBadge(icon: icon, color: color, size: 36),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: TextStyle(color: p.inkMuted, fontSize: 11, fontWeight: FontWeight.w600)),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: Text(
-                  speedText(speed),
-                  style: TextStyle(color: p.ink, fontSize: 16, fontWeight: FontWeight.w800, fontFeatures: Vpn13Tokens.tabular),
-                ),
-              ),
-            ),
-          ]),
-        ),
-      ]),
-    );
-  }
+  Widget _errorPanel(String details) => _ErrorCard(key: ValueKey(details), details: details);
 
   Widget _selectedServerCard() {
     final p = _p;
     final server = selected;
-    return GlassCard(
-      onTap: _openServerSheet,
-      radius: Vpn13Tokens.radiusLg,
-      padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
-      child: Row(children: [
-        if (server == null)
-          IconBadge(icon: Icons.public_rounded, color: p.accent, size: 46)
-        else
-          _serverAvatar(server, size: 46, highlighted: true),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('مسیر اتصال شما', style: TextStyle(color: p.inkMuted, fontSize: 11, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 3),
-            Text(
-              server?.name ?? 'هنوز سروری انتخاب نشده',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: p.ink, fontSize: 15, fontWeight: FontWeight.w800),
-            ),
-            if (server?.description?.isNotEmpty == true)
-              Text(
-                server!.description!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: p.inkFaint, fontSize: 11),
-              ),
-          ]),
-        ),
-        if (server != null && (_connectionPingMs != null || _pingResults[server.id] != null)) ...[
-          _pingBadge(_connectionPingMs ?? _pingResults[server.id]),
-          const SizedBox(width: 6),
-        ],
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(color: p.accentSoft, shape: BoxShape.circle),
-          child: Icon(Icons.unfold_more_rounded, color: p.accent, size: 20),
-        ),
-      ]),
-    );
-  }
-
-  // ── Servers ──
-
-  Future<void> _openServerSheet() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheetContext) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: .75,
-        minChildSize: .45,
-        maxChildSize: .95,
-        builder: (context, scrollController) => ValueListenableBuilder<int>(
-          valueListenable: _uiRevision,
-          builder: (context, _, _) => ListView(
-            controller: scrollController,
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
-                child: Row(children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('انتخاب سرور', style: TextStyle(color: _p.ink, fontSize: 20, fontWeight: FontWeight.w900)),
-                      const SizedBox(height: 2),
-                      Text('${servers.length} سرور در دسترس', style: TextStyle(color: _p.inkMuted, fontSize: 12)),
-                    ]),
+    final ping = server == null ? null : (_connectionPingMs ?? _pingResults[server.id]);
+    return Semantics(
+      button: true,
+      label: 'انتخاب سرور',
+      child: Material(
+        color: p.isDark ? const Color(0xFF0D2C2A) : const Color(0xFFFFFAF0),
+        shape: CartoucheBorder(color: p.accent.withValues(alpha: .65), point: 18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _openServerSheet,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 12, 22, 12),
+            child: Row(children: [
+              if (server == null)
+                IconBadge(icon: Icons.public_rounded, color: p.accent, size: 44)
+              else
+                _serverAvatar(server, size: 44, highlighted: true),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('مسیر اتصال', style: TextStyle(color: p.inkMuted, fontSize: 11, fontWeight: FontWeight.w600)),
+                  Text(
+                    server?.name ?? (loading ? 'در حال دریافت سرورها…' : 'هنوز سروری انتخاب نشده'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: p.ink, fontSize: 15, fontWeight: FontWeight.w800),
                   ),
-                  IconButton(
-                    tooltip: 'بستن',
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    style: IconButton.styleFrom(backgroundColor: _p.surface),
-                    icon: Icon(Icons.close_rounded, color: _p.inkMuted),
-                  ),
+                  if (server?.description?.isNotEmpty == true)
+                    Text(server!.description!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.inkFaint, fontSize: 11)),
                 ]),
               ),
-              ..._serverListChildren(sheetContext: sheetContext),
-            ],
+              if (server != null && ping != null) ...[
+                Column(mainAxisSize: MainAxisSize.min, children: [
+                  BeadMeter(ping: ping),
+                  const SizedBox(height: 3),
+                  Text(ping < 0 ? 'بدون پاسخ' : '$ping ms', textDirection: TextDirection.ltr, style: TextStyle(color: p.inkMuted, fontSize: 10.5, fontWeight: FontWeight.w800)),
+                ]),
+                const SizedBox(width: 8),
+              ],
+              Icon(Icons.unfold_more_rounded, color: p.accent, size: 22),
+            ]),
           ),
         ),
       ),
     );
   }
+
+  // ───────────────────────── Chambers (mihrab sheets) ─────────────────────────
+
+  Future<void> _openChamber({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required List<Widget> Function(BuildContext sheetContext) children,
+    double initialSize = .82,
+  }) async {
+    final p = _p;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: false,
+      backgroundColor: p.isDark ? const Color(0xFF0A2220) : const Color(0xFFFBF6EC),
+      shape: MihrabBorder(archHeight: 44, side: BorderSide(color: p.accent.withValues(alpha: .6), width: 1.2)),
+      clipBehavior: Clip.antiAlias,
+      builder: (sheetContext) => ScaffoldMessenger(
+        child: Builder(
+          builder: (messengerContext) {
+            _chamberContext = messengerContext;
+            return Scaffold(
+              backgroundColor: Colors.transparent,
+              body: DraggableScrollableSheet(
+                expand: false,
+                initialChildSize: initialSize,
+                minChildSize: .45,
+                maxChildSize: .96,
+                builder: (context, scrollController) => ValueListenableBuilder<int>(
+                  valueListenable: _uiRevision,
+                  builder: (context, _, _) => ListView(
+                    controller: scrollController,
+                    padding: EdgeInsets.fromLTRB(18, 8, 18, 28 + MediaQuery.viewInsetsOf(context).bottom),
+                    children: [
+                      Center(
+                        child: SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CustomPaint(painter: _ChamberKeystonePainter(_p.accent)),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(children: [
+                        IconBadge(icon: icon, color: _p.accent, size: 42),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(title, style: TextStyle(color: _p.ink, fontSize: 20, fontWeight: FontWeight.w900)),
+                            Text(subtitle, style: TextStyle(color: _p.inkMuted, fontSize: 12, height: 1.6)),
+                          ]),
+                        ),
+                        IconButton(
+                          tooltip: 'بستن',
+                          onPressed: () => Navigator.of(sheetContext).pop(),
+                          icon: Icon(Icons.close_rounded, color: _p.inkMuted),
+                        ),
+                      ]),
+                      const SizedBox(height: 16),
+                      ...children(sheetContext),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    _chamberContext = null;
+  }
+
+  Future<void> _openServerSheet() => _openChamber(
+        title: 'سرورها',
+        subtitle: '${servers.length} مسیر در دسترس؛ پینگ با درخواست واقعی سنجیده می‌شود.',
+        icon: Icons.public_rounded,
+        children: (sheetContext) => _serverListChildren(sheetContext: sheetContext),
+      );
+
+  Future<void> _openStatsSheet() => _openChamber(
+        title: 'رصدخانه',
+        subtitle: 'سرعت و مصرف زنده از رویدادهای سرویس.',
+        icon: Icons.explore_outlined,
+        initialSize: .86,
+        children: (_) => _statsChildren(),
+      );
+
+  Future<void> _openSettingsSheet() => _openChamber(
+        title: 'تنظیمات',
+        subtitle: 'ظاهر، DNS، برنامه‌های خارج از تونل و عیب‌یابی.',
+        icon: Icons.tune_rounded,
+        initialSize: .9,
+        children: (_) => _settingsChildren(),
+      );
 
   List<Widget> _serverListChildren({BuildContext? sheetContext}) {
     final p = _p;
@@ -1681,8 +1661,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ),
       ]),
-      const SizedBox(height: 14),
-      SectionLabel('${servers.length} سرور در فهرست'),
+      const SizedBox(height: 16),
+      SectionLabel('${filtered.length} از ${servers.length} سرور'),
       if (loading && servers.isEmpty)
         const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()))
       else if (filtered.isEmpty)
@@ -1707,101 +1687,55 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _pillAction({required IconData icon, required String label, required bool busy, VoidCallback? onTap}) {
     final p = _p;
-    return GlassCard(
-      onTap: onTap,
-      radius: 16,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        busy
-            ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: p.accent))
-            : Icon(icon, size: 18, color: onTap == null ? p.inkFaint : p.accent),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            label,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: onTap == null ? p.inkFaint : p.ink, fontSize: 12.5, fontWeight: FontWeight.w700),
-          ),
+    return Material(
+      color: p.surface,
+      shape: CartoucheBorder(color: p.accent.withValues(alpha: onTap == null ? .25 : .6), point: 12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            busy
+                ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: p.accent))
+                : Icon(icon, size: 18, color: onTap == null ? p.inkFaint : p.accent),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: onTap == null ? p.inkFaint : p.ink, fontSize: 12.5, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ]),
         ),
-      ]),
+      ),
     );
   }
 
   Widget _serverAvatar(ServerItem server, {double size = 44, bool highlighted = false}) {
     final p = _p;
     final flag = _serverFlag(server);
-    if (flag != null) {
-      return Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: p.surfaceStrong,
-          shape: BoxShape.circle,
-          border: Border.all(color: highlighted ? p.accent.withValues(alpha: .5) : p.border, width: 1.4),
-        ),
-        child: Text(flag, style: TextStyle(fontSize: size * .5, height: 1.1)),
-      );
-    }
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        gradient: highlighted ? Vpn13Tokens.accentGradient : null,
-        color: highlighted ? null : p.accentSoft,
-        borderRadius: BorderRadius.circular(size * .32),
-        border: Border.all(color: p.accent.withValues(alpha: .25)),
+      decoration: ShapeDecoration(
+        gradient: highlighted && flag == null ? Vpn13Tokens.accentGradient : null,
+        color: highlighted && flag == null ? null : p.surfaceStrong,
+        shape: OctagonBorder(side: BorderSide(color: highlighted ? p.accent : p.border, width: 1.4)),
       ),
-      child: Text(
-        _protocolTag(server),
-        style: TextStyle(
-          color: highlighted ? Colors.white : p.accent,
-          fontSize: size * .28,
-          fontWeight: FontWeight.w900,
-          letterSpacing: .5,
-        ),
-      ),
-    );
-  }
-
-  Widget _pingBadge(int? ping, {bool testing = false, String? prefix}) {
-    final p = _p;
-    final Color color;
-    final String text;
-    if (testing) {
-      color = p.accent;
-      text = 'در حال تست';
-    } else if (ping == null) {
-      color = p.inkFaint;
-      text = 'تست نشده';
-    } else if (ping < 0) {
-      color = p.danger;
-      text = 'بدون پاسخ';
-    } else {
-      color = ping <= 250 ? p.success : ping <= 600 ? p.warning : p.danger;
-      text = '$ping ms';
-    }
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: .28)),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (testing)
-          SizedBox(width: 10, height: 10, child: CircularProgressIndicator(strokeWidth: 1.6, color: color))
-        else
-          Icon(Icons.signal_cellular_alt_rounded, size: 12, color: color),
-        const SizedBox(width: 5),
-        if (prefix != null) Text('$prefix: ', style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: Text(text, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w800, fontFeatures: Vpn13Tokens.tabular)),
-        ),
-      ]),
+      child: flag != null
+          ? Text(flag, style: TextStyle(fontSize: size * .46, height: 1.1))
+          : Text(
+              _protocolTag(server),
+              style: TextStyle(
+                color: highlighted ? Vpn13Tokens.onGold : p.accent,
+                fontSize: size * .28,
+                fontWeight: FontWeight.w900,
+                letterSpacing: .5,
+              ),
+            ),
     );
   }
 
@@ -1810,13 +1744,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final chosen = server.id == selectedId;
     final testing = _pingTesting.contains(server.id);
     final ping = _pingResults[server.id];
+    final pingText = testing
+        ? 'در حال تست'
+        : ping == null
+            ? 'تست نشده'
+            : ping < 0
+                ? 'بدون پاسخ'
+                : '$ping ms';
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: GlassCard(
-        radius: 20,
+        radius: Vpn13Tokens.radiusMd,
         color: chosen ? p.accentSoft : p.surface,
-        borderColor: chosen ? p.accent.withValues(alpha: .55) : p.border,
-        padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+        borderColor: chosen ? p.accent.withValues(alpha: .7) : p.border,
+        padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
         onTap: _canSelectServer
             ? () {
                 HapticFeedback.selectionClick();
@@ -1829,14 +1770,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(server.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.ink, fontSize: 14, fontWeight: FontWeight.w800)),
+              Row(children: [
+                Flexible(
+                  child: Text(server.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.ink, fontSize: 14, fontWeight: FontWeight.w800)),
+                ),
+                if (chosen) ...[
+                  const SizedBox(width: 6),
+                  Icon(Icons.check_circle_rounded, size: 16, color: p.accent),
+                ],
+              ]),
               if (server.description?.isNotEmpty == true)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
                   child: Text(server.description!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.inkMuted, fontSize: 11)),
                 ),
               const SizedBox(height: 7),
-              _pingBadge(ping, testing: testing),
+              Row(children: [
+                if (testing)
+                  SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.6, color: p.accent))
+                else
+                  BeadMeter(ping: ping),
+                const SizedBox(width: 8),
+                Text(pingText, textDirection: TextDirection.ltr, style: TextStyle(color: p.inkMuted, fontSize: 11, fontWeight: FontWeight.w800, fontFeatures: Vpn13Tokens.tabular)),
+              ]),
             ]),
           ),
           IconButton(
@@ -1844,143 +1800,109 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onPressed: testing || _testingAll ? null : () => _testServer(server),
             icon: Icon(Icons.speed_rounded, color: testing || _testingAll ? p.inkFaint : p.accent),
           ),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 260),
-            width: 24,
-            height: 24,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: chosen ? Vpn13Tokens.accentGradient : null,
-              border: chosen ? null : Border.all(color: p.borderStrong, width: 1.6),
-            ),
-            child: chosen ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
-          ),
-          const SizedBox(width: 6),
         ]),
       ),
     );
   }
 
-  Widget _serversPage() => ListView(
-        primary: false,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, _bottomInset),
-        children: [
-          _topBar(),
-          _pageHeader('نقاط دسترسی', 'سرور موردنظرت را انتخاب کن', 'فهرست زنده از مخزن VPN13؛ پینگ با درخواست واقعی از هسته اتصال اندازه‌گیری می‌شود.'),
-          ..._serverListChildren(),
-        ],
-      );
+  // ── Observatory (stats) ──
 
-  // ── Stats ──
-
-  Widget _statsPage() {
+  List<Widget> _statsChildren() {
     final p = _p;
-    return ListView(
-      primary: false,
-      padding: const EdgeInsets.fromLTRB(18, 10, 18, _bottomInset),
-      children: [
-        _topBar(),
-        _pageHeader('مرکز داده‌ها', 'مصرف و عملکرد', 'آمار از رویدادهای واقعی سرویس دریافت می‌شود؛ هنگام قطع اتصال سرعت زنده صفر است.'),
-        _EntranceMotion(
-          child: GlassCard(
-            radius: Vpn13Tokens.radiusXl,
-            padding: const EdgeInsets.all(20),
-            gradient: LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              colors: [
-                Vpn13Tokens.accent.withValues(alpha: p.isDark ? .32 : .16),
-                Vpn13Tokens.accentViolet.withValues(alpha: p.isDark ? .18 : .10),
-                Vpn13Tokens.accentCyan.withValues(alpha: p.isDark ? .10 : .08),
-              ],
-            ),
-            borderColor: Vpn13Tokens.accent.withValues(alpha: .35),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text('مجموع ترافیک این نشست', style: TextStyle(color: p.inkMuted, fontSize: 12, fontWeight: FontWeight.w600))),
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: (connected ? p.success : p.inkFaint).withValues(alpha: .14),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.circle, size: 7, color: connected ? p.success : p.inkFaint),
-                    const SizedBox(width: 5),
-                    Text(connected ? 'زنده' : 'آفلاین', style: TextStyle(color: connected ? p.success : p.inkFaint, fontSize: 11, fontWeight: FontWeight.w800)),
-                  ]),
+    return [
+      Center(
+        child: SizedBox.square(
+          dimension: 250,
+          child: Stack(alignment: Alignment.center, children: [
+            RepaintBoundary(
+              child: CustomPaint(
+                size: const Size.square(250),
+                painter: AstrolabePainter(
+                  download: downloadSpeed.toDouble(),
+                  upload: uploadSpeed.toDouble(),
+                  history: List<double>.unmodifiable(_speedHistory),
+                  downColor: Vpn13Tokens.turquoise,
+                  upColor: Vpn13Tokens.lapis,
+                  line: p.accent,
+                  faint: p.accent.withValues(alpha: .3),
                 ),
-              ]),
-              const SizedBox(height: 10),
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: Text(bytesText(uploadTotal + downloadTotal), style: TextStyle(color: p.ink, fontSize: 34, fontWeight: FontWeight.w900, fontFeatures: Vpn13Tokens.tabular)),
               ),
-              const SizedBox(height: 4),
-              Text(connected ? 'در حال دریافت آمار زنده' : 'برای مشاهده آمار زنده متصل شوید', style: TextStyle(color: p.inkMuted, fontSize: 12)),
+            ),
+            Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('مجموع این نشست', style: TextStyle(color: p.inkMuted, fontSize: 11, fontWeight: FontWeight.w700)),
+              Text(
+                bytesText(uploadTotal + downloadTotal),
+                textDirection: TextDirection.ltr,
+                style: TextStyle(color: p.ink, fontSize: 26, fontWeight: FontWeight.w900, fontFeatures: Vpn13Tokens.tabular),
+              ),
+              Container(
+                margin: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                decoration: ShapeDecoration(
+                  color: (connected ? p.success : p.inkFaint).withValues(alpha: .14),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(connected ? 'زنده' : 'آفلاین', style: TextStyle(color: connected ? p.success : p.inkFaint, fontSize: 11, fontWeight: FontWeight.w800)),
+              ),
             ]),
-          ),
-        ),
-        const SizedBox(height: 12),
-        _EntranceMotion(
-          delay: const Duration(milliseconds: 70),
-          child: Row(children: [
-            Expanded(child: _statTile('دانلود', speedText(downloadSpeed), bytesText(downloadTotal), Icons.south_rounded, Vpn13Tokens.accentCyan)),
-            const SizedBox(width: 12),
-            Expanded(child: _statTile('آپلود', speedText(uploadSpeed), bytesText(uploadTotal), Icons.north_rounded, Vpn13Tokens.accentViolet)),
           ]),
         ),
-        const SizedBox(height: 12),
-        _EntranceMotion(
-          delay: const Duration(milliseconds: 140),
-          child: GlassCard(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: Column(children: [
-              _statLine(Icons.shield_outlined, 'وضعیت تونل', connected ? 'متصل' : status == _VpnStatus.connecting ? 'در حال اتصال' : 'قطع', connected ? p.success : p.inkMuted),
-              Divider(color: p.border, height: 1),
-              _statLine(Icons.schedule_rounded, 'مدت اتصال', durationText(elapsed), p.ink, ltr: true),
-              Divider(color: p.border, height: 1),
-              _statLine(Icons.dns_rounded, 'سرور انتخاب‌شده', selected?.name ?? 'انتخاب نشده', p.ink),
-              Divider(color: p.border, height: 1),
-              _statLine(Icons.network_ping_rounded, 'پینگ آخرین اتصال', _connectionPingMs == null ? '—' : '$_connectionPingMs ms', p.accent, ltr: true),
-            ]),
-          ),
+      ),
+      const SizedBox(height: 6),
+      Row(children: [
+        Expanded(child: _statTile('دانلود', speedText(downloadSpeed), bytesText(downloadTotal), Icons.south_rounded, Vpn13Tokens.turquoise)),
+        const SizedBox(width: 10),
+        Expanded(child: _statTile('آپلود', speedText(uploadSpeed), bytesText(uploadTotal), Icons.north_rounded, Vpn13Tokens.lapis)),
+      ]),
+      const SizedBox(height: 12),
+      GlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Column(children: [
+          _statLine(Icons.shield_outlined, 'وضعیت تونل', connected ? 'متصل' : status == _VpnStatus.connecting ? 'در حال اتصال' : 'قطع', connected ? p.success : p.inkMuted),
+          Divider(color: p.border, height: 1),
+          _statLine(Icons.schedule_rounded, 'مدت اتصال', durationText(elapsed), p.ink, ltr: true),
+          Divider(color: p.border, height: 1),
+          _statLine(Icons.dns_rounded, 'سرور انتخاب‌شده', selected?.name ?? 'انتخاب نشده', p.ink),
+          Divider(color: p.border, height: 1),
+          _statLine(Icons.network_ping_rounded, 'پینگ آخرین اتصال', _connectionPingMs == null ? '—' : '$_connectionPingMs ms', p.accent, ltr: true),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      Text(
+        connected ? 'کمان بیرونی: دانلود • کمان درونی: آپلود (مقیاس لگاریتمی)' : 'برای دیدن آمار زنده متصل شوید؛ هنگام قطع، سرعت زنده صفر است.',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: p.inkFaint, fontSize: 11.5, height: 1.6),
+      ),
+      if (connected) ...[
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: () => NativeXray.status().then(_handleNativeEvent),
+          icon: const Icon(Icons.sync_rounded),
+          label: const Text('به‌روزرسانی وضعیت'),
         ),
-        const SizedBox(height: 12),
-        if (connected)
-          OutlinedButton.icon(
-            onPressed: () => NativeXray.status().then(_handleNativeEvent),
-            icon: const Icon(Icons.sync_rounded),
-            label: const Text('به‌روزرسانی وضعیت'),
-          ),
-        if (connectionError != null) ...[const SizedBox(height: 10), _errorPanel(connectionError!)],
       ],
-    );
+      if (connectionError != null) ...[const SizedBox(height: 10), _errorPanel(connectionError!)],
+    ];
   }
 
   Widget _statTile(String title, String speed, String total, IconData icon, Color color) {
     final p = _p;
     return GlassCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          IconBadge(icon: icon, color: color, size: 36),
-          const Spacer(),
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 6),
           Text(title, style: TextStyle(color: p.inkMuted, fontSize: 12, fontWeight: FontWeight.w700)),
         ]),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: AlignmentDirectional.centerStart,
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: Text(speed, style: TextStyle(color: p.ink, fontSize: 20, fontWeight: FontWeight.w900, fontFeatures: Vpn13Tokens.tabular)),
-          ),
+          child: Text(speed, textDirection: TextDirection.ltr, style: TextStyle(color: p.ink, fontSize: 19, fontWeight: FontWeight.w900, fontFeatures: Vpn13Tokens.tabular)),
         ),
-        const SizedBox(height: 4),
-        Text('کل: $total', style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 2),
+        Text('کل: \u2066$total\u2069', style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w800)),
       ]),
     );
   }
@@ -1988,7 +1910,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _statLine(IconData icon, String label, String value, Color valueColor, {bool ltr = false}) {
     final p = _p;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 13),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(children: [
         Icon(icon, size: 18, color: p.inkFaint),
         const SizedBox(width: 10),
@@ -2037,170 +1959,164 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _settingsPage() {
+  List<Widget> _settingsChildren() {
     final p = _p;
     const presets = [('Cloudflare', '1.1.1.1'), ('Google', '8.8.8.8'), ('Quad9', '9.9.9.9')];
     final excludedLabels = excludedApps
         .map((pkg) => installedApps.firstWhere((a) => a['package'] == pkg, orElse: () => {'label': pkg})['label'] ?? pkg)
         .toList();
-    return ListView(
-      primary: false,
-      padding: const EdgeInsets.fromLTRB(18, 10, 18, _bottomInset),
-      children: [
-        _EntranceMotion(child: _topBar()),
-        _pageHeader('شخصی‌سازی', 'تنظیمات', 'ظاهر برنامه، DNS، برنامه‌های خارج از تونل و عیب‌یابی را از اینجا مدیریت کنید.'),
-        const SectionLabel('ظاهر'),
-        _EntranceMotion(
-          delay: const Duration(milliseconds: 40),
-          child: GlassCard(
-            padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-            onTap: _toggleDarkMode,
-            child: Row(children: [
-              IconBadge(icon: _darkMode ? Icons.dark_mode_rounded : Icons.light_mode_rounded, color: _darkMode ? Vpn13Tokens.accentViolet : p.warning, size: 40),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('تم تیره', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.ink)),
-                  Text(_darkMode ? 'ظاهر تیره و کم‌نور فعال است' : 'ظاهر روشن فعال است', style: TextStyle(fontSize: 12, color: p.inkMuted)),
-                ]),
-              ),
-              Switch(value: _darkMode, onChanged: (_) => _toggleDarkMode()),
+    return [
+      const SectionLabel('ظاهر'),
+      GlassCard(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        onTap: _toggleDarkMode,
+        child: Row(children: [
+          IconBadge(icon: _darkMode ? Icons.dark_mode_rounded : Icons.light_mode_rounded, color: p.accent, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('تم تیره', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.ink)),
+              Text(_darkMode ? 'فیروزه‌ای شب فعال است' : 'کاغذ روشن فعال است', style: TextStyle(fontSize: 12, color: p.inkMuted)),
             ]),
           ),
-        ),
-        const SizedBox(height: 18),
-        const SectionLabel('شبکه'),
-        _EntranceMotion(
-          delay: const Duration(milliseconds: 90),
-          child: _settingsCard(
-            icon: Icons.dns_rounded,
-            color: p.accent,
-            title: 'Remote DNS (Xray)',
-            subtitle: 'درخواست‌های DNS پورت 53 از داخل تونل Xray و با TCP به این سرور ارسال می‌شوند. برای اعمال، اتصال را دوباره برقرار کنید.',
-            children: [
-              TextField(
-                controller: _dnsController,
-                textDirection: TextDirection.ltr,
-                keyboardType: TextInputType.url,
-                autocorrect: false,
-                enableSuggestions: false,
-                style: TextStyle(color: p.ink, fontSize: 15, fontWeight: FontWeight.w700),
-                decoration: const InputDecoration(
-                  labelText: 'آدرس DNS دلخواه',
-                  hintText: 'مثلاً 1.1.1.1 یا dns.google',
-                  prefixIcon: Icon(Icons.language_rounded),
-                ),
-                onChanged: (value) => setState(() => _dnsDraft = value.trim()),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final preset in presets)
-                    ChoiceChip(
-                      label: Text('${preset.$1}  ${preset.$2}'),
-                      selected: _dnsDraft == preset.$2,
-                      showCheckmark: false,
-                      avatar: _dnsDraft == preset.$2 ? Icon(Icons.check_circle_rounded, size: 16, color: p.accent) : null,
-                      onSelected: (_) => setState(() {
-                        _dnsDraft = preset.$2;
-                        _dnsController.text = preset.$2;
-                      }),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              GradientButton(
-                onPressed: _saveDnsAddress,
-                height: 50,
-                child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.save_rounded),
-                  SizedBox(width: 8),
-                  Text('ذخیره DNS'),
-                ]),
-              ),
-              const SizedBox(height: 10),
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Text('DNS فعال: ', style: TextStyle(color: p.inkMuted, fontSize: 12)),
-                Text(dnsAddress, textDirection: TextDirection.ltr, style: TextStyle(color: p.accent, fontSize: 12, fontWeight: FontWeight.w800)),
-              ]),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        const SectionLabel('تونل'),
-        _EntranceMotion(
-          delay: const Duration(milliseconds: 140),
-          child: _settingsCard(
-            icon: Icons.call_split_rounded,
-            color: Vpn13Tokens.accentCyan,
-            title: 'برنامه‌های خارج از VPN',
-            subtitle: 'ترافیک این برنامه‌ها از تونل VPN عبور نمی‌کند.',
-            children: [
-              OutlinedButton.icon(
-                onPressed: _chooseExcludedApps,
-                icon: appsLoading
-                    ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: p.accent))
-                    : const Icon(Icons.apps_rounded),
-                label: Text('انتخاب برنامه‌ها (${excludedApps.length})'),
-              ),
-              if (excludedLabels.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final label in excludedLabels)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: p.surfaceStrong,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: p.border),
-                        ),
-                        child: Text(label, style: TextStyle(fontSize: 11.5, color: p.inkMuted, fontWeight: FontWeight.w600)),
-                      ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        const SectionLabel('پشتیبانی'),
-        _EntranceMotion(
-          delay: const Duration(milliseconds: 190),
-          child: _settingsCard(
-            icon: Icons.bug_report_outlined,
-            color: p.warning,
-            title: 'عیب‌یابی اتصال',
-            subtitle: 'زمان‌بندی مراحل Xray، Aether و Psiphon برای بررسی کندی اتصال ثبت می‌شود. گزارش شامل کانفیگ، آدرس سرور یا رمز ورود نیست.',
-            children: [
-              OutlinedButton.icon(
-                onPressed: _shareDiagnostics,
-                icon: const Icon(Icons.ios_share_rounded),
-                label: const Text('ارسال گزارش عیب‌یابی'),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(Icons.info_outline_rounded, size: 14, color: p.inkFaint),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              'برای اعمال DNS و فهرست استثناها، اتصال فعلی را قطع و دوباره وصل کنید.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: p.inkFaint, fontSize: 11.5),
+          Switch(value: _darkMode, onChanged: (_) => _toggleDarkMode()),
+        ]),
+      ),
+      const SizedBox(height: 18),
+      const SectionLabel('شبکه'),
+      _settingsCard(
+        icon: Icons.dns_rounded,
+        color: Vpn13Tokens.turquoise,
+        title: 'Remote DNS (Xray)',
+        subtitle: 'درخواست‌های DNS پورت 53 از داخل تونل Xray و با TCP به این سرور ارسال می‌شوند. برای اعمال، اتصال را دوباره برقرار کنید.',
+        children: [
+          TextField(
+            controller: _dnsController,
+            textDirection: TextDirection.ltr,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            enableSuggestions: false,
+            style: TextStyle(color: p.ink, fontSize: 15, fontWeight: FontWeight.w700),
+            decoration: const InputDecoration(
+              labelText: 'آدرس DNS دلخواه',
+              hintText: 'مثلاً 1.1.1.1 یا dns.google',
+              prefixIcon: Icon(Icons.language_rounded),
             ),
+            onChanged: (value) => setState(() => _dnsDraft = value.trim()),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final preset in presets)
+                ChoiceChip(
+                  label: Text('${preset.$1}  ${preset.$2}'),
+                  selected: _dnsDraft == preset.$2,
+                  showCheckmark: false,
+                  avatar: _dnsDraft == preset.$2 ? Icon(Icons.check_circle_rounded, size: 16, color: p.accent) : null,
+                  onSelected: (_) => setState(() {
+                    _dnsDraft = preset.$2;
+                    _dnsController.text = preset.$2;
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          GradientButton(
+            onPressed: _saveDnsAddress,
+            height: 50,
+            child: const Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.save_rounded),
+              SizedBox(width: 8),
+              Text('ذخیره DNS'),
+            ]),
+          ),
+          const SizedBox(height: 10),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text('DNS فعال: ', style: TextStyle(color: p.inkMuted, fontSize: 12)),
+            Text(dnsAddress, textDirection: TextDirection.ltr, style: TextStyle(color: p.accent, fontSize: 12, fontWeight: FontWeight.w800)),
+          ]),
+        ],
+      ),
+      const SizedBox(height: 18),
+      const SectionLabel('تونل'),
+      _settingsCard(
+        icon: Icons.call_split_rounded,
+        color: Vpn13Tokens.lapis,
+        title: 'برنامه‌های خارج از VPN',
+        subtitle: 'ترافیک این برنامه‌ها از تونل VPN عبور نمی‌کند.',
+        children: [
+          OutlinedButton.icon(
+            onPressed: _chooseExcludedApps,
+            icon: appsLoading
+                ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: p.accent))
+                : const Icon(Icons.apps_rounded),
+            label: Text('انتخاب برنامه‌ها (${excludedApps.length})'),
+          ),
+          if (excludedLabels.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final label in excludedLabels)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: p.surfaceStrong,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: p.border),
+                    ),
+                    child: Text(label, style: TextStyle(fontSize: 11.5, color: p.inkMuted, fontWeight: FontWeight.w600)),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+      const SizedBox(height: 18),
+      const SectionLabel('پشتیبانی'),
+      _settingsCard(
+        icon: Icons.bug_report_outlined,
+        color: p.warning,
+        title: 'عیب‌یابی اتصال',
+        subtitle: 'زمان‌بندی مراحل Xray، Aether و Psiphon برای بررسی کندی اتصال ثبت می‌شود. گزارش شامل کانفیگ، آدرس سرور یا رمز ورود نیست.',
+        children: [
+          OutlinedButton.icon(
+            onPressed: _shareDiagnostics,
+            icon: const Icon(Icons.ios_share_rounded),
+            label: const Text('ارسال گزارش عیب‌یابی'),
+          ),
+        ],
+      ),
+      const SizedBox(height: 18),
+      const SectionLabel('درباره'),
+      GlassCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(children: [
+          Row(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: Image(image: _vpn13FlagImage, width: 48, height: 30, fit: BoxFit.cover, gaplessPlayback: true),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('VPN13', style: TextStyle(color: p.ink, fontSize: 16, fontWeight: FontWeight.w900)),
+                Text('نسخه ${AppConfig.version}', textDirection: TextDirection.rtl, style: TextStyle(color: p.inkMuted, fontSize: 12, fontWeight: FontWeight.w700)),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          Text(
+            'برای اعمال DNS و فهرست استثناها، اتصال فعلی را قطع و دوباره وصل کنید.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.inkFaint, fontSize: 11.5, height: 1.6),
           ),
         ]),
-        const SizedBox(height: 8),
-        Center(child: Text('VPN13', style: TextStyle(color: p.inkFaint, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 2))),
-      ],
-    );
+      ),
+    ];
   }
 
   bool _isAetherServer(ServerItem? server) =>
@@ -2341,7 +2257,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             RegExp(r'^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$')
                 .hasMatch(label));
     if (value.isEmpty || (parsedIp == null && !validHost)) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      _messenger.showSnackBar(
         SnackBar(content: Text('آدرس DNS معتبر نیست؛ IP یا نام میزبان وارد کنید.')),
       );
       return;
@@ -2357,7 +2273,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _dnsDraft = normalized;
       _dnsController.text = normalized;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
+    _messenger.showSnackBar(
       SnackBar(content: Text('DNS ذخیره شد؛ برای اعمال، اتصال را قطع و دوباره وصل کنید.')),
     );
   }
@@ -2370,4 +2286,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() => _darkMode = next);
   }
+}
+
+/// Small eight-point star at the peak of each chamber's arch.
+class _ChamberKeystonePainter extends CustomPainter {
+  _ChamberKeystonePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+    canvas.drawPath(starPath(c, r, r * .55), Paint()..color = color);
+    canvas.drawCircle(c, r * .22, Paint()..color = Vpn13Tokens.onGold);
+  }
+
+  @override
+  bool shouldRepaint(_ChamberKeystonePainter old) => old.color != color;
 }

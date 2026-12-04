@@ -11,39 +11,47 @@ class Vpn13Tokens {
 
   static const fontFamily = 'Vazirmatn';
 
-  // Brand accents: electric blue → cyan.
-  static const accent = Color(0xFF3D7BFF);
-  static const accentCyan = Color(0xFF22D3EE);
-  static const accentViolet = Color(0xFF7C5CFF);
+  // «شمسه» palette: tile gold on deep teal, with turquoise and lapis accents.
+  static const gold = Color(0xFFE2B45A);
+  static const goldBright = Color(0xFFF6D58E);
+  static const goldDeep = Color(0xFFB07C24);
+  static const turquoise = Color(0xFF2BB3A8);
+  static const lapis = Color(0xFF4A6BC4);
+  static const onGold = Color(0xFF14201F);
 
-  // Connected state: teal → green.
-  static const success = Color(0xFF2EE6A8);
-  static const successTeal = Color(0xFF14B8A6);
+  // Legacy names kept so shared widgets keep compiling.
+  static const accent = gold;
+  static const accentCyan = turquoise;
+  static const accentViolet = lapis;
 
-  static const warning = Color(0xFFFFB547);
-  static const danger = Color(0xFFFF5C7A);
+  // Connected state: turquoise tile glaze.
+  static const success = Color(0xFF48D6B0);
+  static const successTeal = Color(0xFF1E9E8E);
+
+  static const warning = Color(0xFFF0A84A);
+  static const danger = Color(0xFFFF7A6B);
 
   static const radiusSm = 12.0;
-  static const radiusMd = 18.0;
-  static const radiusLg = 24.0;
-  static const radiusXl = 30.0;
+  static const radiusMd = 16.0;
+  static const radiusLg = 22.0;
+  static const radiusXl = 28.0;
 
   static const accentGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [accent, accentCyan],
+    colors: [goldBright, gold, goldDeep],
   );
 
   static const connectedGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [successTeal, success],
+    colors: [success, successTeal],
   );
 
   static const dangerGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFFFF7A59), danger],
+    colors: [Color(0xFFFF9A6B), danger],
   );
 
   static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
@@ -98,48 +106,48 @@ class Vpn13Palette extends ThemeExtension<Vpn13Palette> {
 
   static const dark = Vpn13Palette(
     isDark: true,
-    background: Color(0xFF070B16),
-    backgroundDeep: Color(0xFF04060D),
-    surface: Color(0x0FFFFFFF),
-    surfaceStrong: Color(0x1AFFFFFF),
-    border: Color(0x17FFFFFF),
-    borderStrong: Color(0x2BFFFFFF),
-    ink: Color(0xFFEEF3FF),
-    inkMuted: Color(0xFF9AA6C0),
-    inkFaint: Color(0xFF5D6984),
-    accent: Color(0xFF5B8DFF),
-    accentSoft: Color(0x263D7BFF),
-    success: Color(0xFF2EE6A8),
-    successSoft: Color(0x222EE6A8),
-    warning: Color(0xFFFFB547),
-    danger: Color(0xFFFF6B86),
-    dangerSoft: Color(0x1FFF5C7A),
-    glowPrimary: Color(0xFF2F5BFF),
-    glowSecondary: Color(0xFF0FB5D6),
+    background: Color(0xFF08201F),
+    backgroundDeep: Color(0xFF041312),
+    surface: Color(0x12F4E7CF),
+    surfaceStrong: Color(0x1FF4E7CF),
+    border: Color(0x26E2B45A),
+    borderStrong: Color(0x47E2B45A),
+    ink: Color(0xFFF6EEDD),
+    inkMuted: Color(0xFFB3C2BC),
+    inkFaint: Color(0xFF7A8E88),
+    accent: Color(0xFFE8BC63),
+    accentSoft: Color(0x24E2B45A),
+    success: Color(0xFF52DDB8),
+    successSoft: Color(0x2248D6B0),
+    warning: Color(0xFFF0A84A),
+    danger: Color(0xFFFF8A7A),
+    dangerSoft: Color(0x24FF7A6B),
+    glowPrimary: Color(0xFF1B6E6A),
+    glowSecondary: Color(0xFFB98A35),
     shadow: Color(0x99000000),
   );
 
   static const light = Vpn13Palette(
     isDark: false,
-    background: Color(0xFFF2F5FC),
-    backgroundDeep: Color(0xFFE7ECF8),
-    surface: Color(0xFFFFFFFF),
-    surfaceStrong: Color(0xFFF1F4FB),
-    border: Color(0x140B1A3A),
-    borderStrong: Color(0x240B1A3A),
-    ink: Color(0xFF0C1533),
-    inkMuted: Color(0xFF59668A),
-    inkFaint: Color(0xFF98A2BC),
-    accent: Color(0xFF2F6BFF),
-    accentSoft: Color(0x1A2F6BFF),
-    success: Color(0xFF0FB98A),
-    successSoft: Color(0x1A0FB98A),
-    warning: Color(0xFFE59A1A),
-    danger: Color(0xFFE5435F),
-    dangerSoft: Color(0x14E5435F),
-    glowPrimary: Color(0xFF8EB1FF),
-    glowSecondary: Color(0xFF8BE8F7),
-    shadow: Color(0x1F18264D),
+    background: Color(0xFFF7F1E5),
+    backgroundDeep: Color(0xFFEDE2CC),
+    surface: Color(0xFFFFFCF6),
+    surfaceStrong: Color(0xFFF1E8D6),
+    border: Color(0x33A8741A),
+    borderStrong: Color(0x59A8741A),
+    ink: Color(0xFF0E2B2D),
+    inkMuted: Color(0xFF4A605D),
+    inkFaint: Color(0xFF7F8F8A),
+    accent: Color(0xFF9A6A14),
+    accentSoft: Color(0x1FA8741A),
+    success: Color(0xFF0C8A70),
+    successSoft: Color(0x1A0C8A70),
+    warning: Color(0xFFB86E0B),
+    danger: Color(0xFFC2412F),
+    dangerSoft: Color(0x17C2412F),
+    glowPrimary: Color(0xFF7FC8BE),
+    glowSecondary: Color(0xFFE9C47E),
+    shadow: Color(0x2414201F),
   );
 
   static Vpn13Palette of(BuildContext context) =>
@@ -185,11 +193,11 @@ ThemeData buildVpn13Theme(Brightness brightness) {
     brightness: brightness,
   ).copyWith(
     primary: p.accent,
-    onPrimary: Colors.white,
+    onPrimary: p.isDark ? Vpn13Tokens.onGold : Colors.white,
     secondary: Vpn13Tokens.accentCyan,
     tertiary: p.success,
     error: p.danger,
-    surface: p.isDark ? const Color(0xFF0E1424) : Colors.white,
+    surface: p.isDark ? const Color(0xFF0C2725) : const Color(0xFFFFFCF6),
     onSurface: p.ink,
     onSurfaceVariant: p.inkMuted,
     outline: p.borderStrong,
@@ -221,7 +229,7 @@ ThemeData buildVpn13Theme(Brightness brightness) {
     dividerColor: p.border,
     textTheme: text,
     extensions: <ThemeExtension<dynamic>>[p],
-    splashFactory: InkSparkle.splashFactory,
+    splashFactory: InkRipple.splashFactory,
     appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent,
       foregroundColor: p.ink,
@@ -249,7 +257,7 @@ ThemeData buildVpn13Theme(Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: p.accent,
-        foregroundColor: Colors.white,
+        foregroundColor: p.isDark ? Vpn13Tokens.onGold : Colors.white,
         minimumSize: const Size.fromHeight(50),
         textStyle: const TextStyle(
           fontFamily: Vpn13Tokens.fontFamily,
@@ -293,7 +301,7 @@ ThemeData buildVpn13Theme(Brightness brightness) {
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected) ? Colors.white : p.inkMuted,
+        (states) => states.contains(WidgetState.selected) ? (p.isDark ? Vpn13Tokens.onGold : Colors.white) : p.inkMuted,
       ),
       trackColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected) ? p.accent : p.surfaceStrong,
@@ -304,7 +312,7 @@ ThemeData buildVpn13Theme(Brightness brightness) {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: p.isDark ? const Color(0xFF18213A) : const Color(0xFF0C1533),
+      backgroundColor: p.isDark ? const Color(0xFF15302D) : const Color(0xFF0E2B2D),
       contentTextStyle: const TextStyle(
         fontFamily: Vpn13Tokens.fontFamily,
         color: Colors.white,
@@ -316,7 +324,7 @@ ThemeData buildVpn13Theme(Brightness brightness) {
       ),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: p.isDark ? const Color(0xFF0F1628) : Colors.white,
+      backgroundColor: p.isDark ? const Color(0xFF0C2523) : const Color(0xFFFFFCF6),
       surfaceTintColor: Colors.transparent,
       titleTextStyle: TextStyle(
         fontFamily: Vpn13Tokens.fontFamily,
@@ -330,7 +338,7 @@ ThemeData buildVpn13Theme(Brightness brightness) {
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: p.isDark ? const Color(0xFF0B1120) : const Color(0xFFF7F9FE),
+      backgroundColor: p.isDark ? const Color(0xFF0A2220) : const Color(0xFFFBF6EC),
       surfaceTintColor: Colors.transparent,
       modalBarrierColor: Colors.black.withValues(alpha: p.isDark ? .6 : .35),
       showDragHandle: true,

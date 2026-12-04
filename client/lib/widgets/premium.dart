@@ -1,8 +1,7 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'girih.dart';
 
 /// Translucent "glass" surface with a hairline border.
 class GlassCard extends StatelessWidget {
@@ -56,14 +55,9 @@ class GlassCard extends StatelessWidget {
       ),
       child: ClipRRect(borderRadius: shape, child: content),
     );
-    if (!blur) return content;
-    return ClipRRect(
-      borderRadius: shape,
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: content,
-      ),
-    );
+    // The «ترنج» design uses opaque tile surfaces; [blur] is kept for API
+    // compatibility but no backdrop blur is stacked (cheaper on low-end GPUs).
+    return content;
   }
 }
 
@@ -76,8 +70,10 @@ class GradientButton extends StatelessWidget {
     this.gradient = Vpn13Tokens.accentGradient,
     this.height = 54,
     this.radius = Vpn13Tokens.radiusMd,
+    this.foreground = Vpn13Tokens.onGold,
   });
 
+  final Color foreground;
   final VoidCallback? onPressed;
   final Widget child;
   final Gradient gradient;
@@ -114,13 +110,13 @@ class GradientButton extends StatelessWidget {
               height: height,
               child: Center(
                 child: DefaultTextStyle.merge(
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: foreground,
                     fontWeight: FontWeight.w800,
                     fontSize: 14,
                   ),
                   child: IconTheme.merge(
-                    data: const IconThemeData(color: Colors.white, size: 20),
+                    data: IconThemeData(color: foreground, size: 20),
                     child: child,
                   ),
                 ),
@@ -133,46 +129,23 @@ class GradientButton extends StatelessWidget {
   }
 }
 
-/// Deep background with soft, slowly drifting radial glow blobs.
-class AmbientBackground extends StatefulWidget {
-  const AmbientBackground({super.key, this.mood = AmbientMood.idle, required this.child});
+/// Background: deep tile ground, a faint girih lattice and one soft pool of
+/// light behind the medallion whose colour follows the connection mood.
+class AmbientBackground extends StatelessWidget {
+  const AmbientBackground({super.key, this.mood = AmbientMood.idle, required this.child, this.glowCenter = const Alignment(0, -.18)});
 
   final AmbientMood mood;
   final Widget child;
-
-  @override
-  State<AmbientBackground> createState() => _AmbientBackgroundState();
-}
-
-enum AmbientMood { idle, working, connected }
-
-class _AmbientBackgroundState extends State<AmbientBackground>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _drift = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 14),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _drift.dispose();
-    super.dispose();
-  }
+  final Alignment glowCenter;
 
   @override
   Widget build(BuildContext context) {
     final p = Vpn13Palette.of(context);
-    final primary = switch (widget.mood) {
-      AmbientMood.connected => p.success,
-      AmbientMood.working => p.glowSecondary,
-      AmbientMood.idle => p.glowPrimary,
+    final glow = switch (mood) {
+      AmbientMood.connected => p.success.withValues(alpha: p.isDark ? .20 : .22),
+      AmbientMood.working => p.accent.withValues(alpha: p.isDark ? .16 : .20),
+      AmbientMood.idle => p.glowPrimary.withValues(alpha: p.isDark ? .30 : .22),
     };
-    final secondary = switch (widget.mood) {
-      AmbientMood.connected => Vpn13Tokens.successTeal,
-      AmbientMood.working => p.glowPrimary,
-      AmbientMood.idle => p.glowSecondary,
-    };
-    final strength = p.isDark ? .30 : .45;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -184,67 +157,39 @@ class _AmbientBackgroundState extends State<AmbientBackground>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          RepaintBoundary(
-            child: AnimatedBuilder(
-              animation: _drift,
-              builder: (context, _) {
-                final t = Curves.easeInOut.transform(_drift.value);
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _Blob(
-                      alignment: Alignment(-1.1 + t * .5, -1.05 + t * .15),
-                      size: 420,
-                      color: primary.withValues(alpha: strength),
-                    ),
-                    _Blob(
-                      alignment: Alignment(1.15 - t * .4, -.15 + t * .25),
-                      size: 360,
-                      color: secondary.withValues(alpha: strength * .75),
-                    ),
-                    _Blob(
-                      alignment: Alignment(-.6 + t * .3, 1.2 - t * .1),
-                      size: 380,
-                      color: Vpn13Tokens.accentViolet.withValues(alpha: strength * .45),
-                    ),
-                  ],
-                );
-              },
+          IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: GirihLatticePainter(
+                  color: p.accent.withValues(alpha: p.isDark ? .07 : .10),
+                ),
+              ),
             ),
           ),
-          widget.child,
+          IgnorePointer(
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(end: glow),
+              duration: const Duration(milliseconds: 900),
+              curve: Curves.easeOutCubic,
+              builder: (context, color, _) => DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: glowCenter,
+                    radius: .85,
+                    colors: [color ?? glow, (color ?? glow).withValues(alpha: 0)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          child,
         ],
       ),
     );
   }
 }
 
-class _Blob extends StatelessWidget {
-  const _Blob({required this.alignment, required this.size, required this.color});
-
-  final Alignment alignment;
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Align(
-        alignment: alignment,
-        child: IgnorePointer(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 900),
-            curve: Curves.easeOutCubic,
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [color, color.withValues(alpha: 0)],
-              ),
-            ),
-          ),
-        ),
-      );
-}
+enum AmbientMood { idle, working, connected }
 
 /// Small uppercase-style label above a group of settings or cards.
 class SectionLabel extends StatelessWidget {
@@ -260,13 +205,10 @@ class SectionLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(6, 4, 6, 10),
       child: Row(
         children: [
-          Container(
-            width: 4,
-            height: 14,
-            decoration: BoxDecoration(
-              gradient: Vpn13Tokens.accentGradient,
-              borderRadius: BorderRadius.circular(4),
-            ),
+          SizedBox(
+            width: 12,
+            height: 12,
+            child: CustomPaint(painter: _StarBulletPainter(p.accent)),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -304,13 +246,27 @@ class IconBadge extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: gradient == null ? tint.withValues(alpha: .14) : null,
         gradient: gradient,
-        borderRadius: BorderRadius.circular(size * .32),
-        border: Border.all(color: tint.withValues(alpha: .22)),
+        shape: OctagonBorder(side: BorderSide(color: tint.withValues(alpha: .32))),
       ),
-      child: Icon(icon, color: gradient == null ? tint : Colors.white, size: size * .5),
+      child: Icon(icon, color: gradient == null ? tint : Vpn13Tokens.onGold, size: size * .5),
     );
   }
+}
+
+class _StarBulletPainter extends CustomPainter {
+  _StarBulletPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.shortestSide / 2;
+    canvas.drawPath(starPath(size.center(Offset.zero), r, r * .5), Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_StarBulletPainter old) => old.color != color;
 }

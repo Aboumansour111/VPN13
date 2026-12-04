@@ -10,6 +10,7 @@ import 'config.dart';
 import 'flag_asset.dart';
 import 'screens/home.dart';
 import 'theme.dart';
+import 'widgets/girih.dart';
 import 'widgets/premium.dart';
 
 // Cache the login header flag to prevent visual flicker during widget rebuilds.
@@ -278,33 +279,169 @@ class _LoginScreenState extends State<_LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final p = Vpn13Palette.of(context);
+    final panelColor = p.isDark ? const Color(0xFF0B2624) : const Color(0xFFFFFCF6);
     return Scaffold(
       backgroundColor: p.background,
       body: AmbientBackground(
+        glowCenter: const Alignment(0, -.45),
         child: SafeArea(
           child: Stack(
             children: [
-              Positioned(
-                top: 10,
-                left: 16,
-                child: RepaintBoundary(
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: p.surface,
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(color: p.border),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: Image(image: _loginFlagImage, width: 40, height: 25, fit: BoxFit.cover, gaplessPlayback: true),
+              Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(22, 70, 22, 24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const _BrandMark(size: 150),
+                        const SizedBox(height: 8),
+                        Text('VPN13', style: TextStyle(color: p.ink, fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                        Text('اتصال امن و پایدار', style: TextStyle(color: p.inkMuted, fontSize: 13, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 22),
+                        DecoratedBox(
+                          decoration: ShapeDecoration(
+                            color: panelColor,
+                            shape: MihrabBorder(
+                              archHeight: 40,
+                              bottomRadius: Vpn13Tokens.radiusLg,
+                              side: BorderSide(color: p.accent.withValues(alpha: .6), width: 1.2),
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 46, 20, 22),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text('ورود به برنامه', textAlign: TextAlign.center, style: TextStyle(color: p.ink, fontSize: 20, fontWeight: FontWeight.w900)),
+                                const SizedBox(height: 4),
+                                Text('برای ادامه، کد دسترسی خود را وارد کنید', textAlign: TextAlign.center, style: TextStyle(color: p.inkMuted, fontSize: 12, height: 1.8)),
+                                const SizedBox(height: 18),
+                                TextField(
+                                  controller: _controller,
+                                  obscureText: _obscure,
+                                  autocorrect: false,
+                                  enableSuggestions: false,
+                                  textDirection: TextDirection.ltr,
+                                  textAlign: TextAlign.center,
+                                  onSubmitted: (_) => _submit(),
+                                  style: TextStyle(color: p.ink, fontSize: 17, letterSpacing: 3, fontWeight: FontWeight.w700),
+                                  decoration: InputDecoration(
+                                    labelText: 'کد ورود',
+                                    hintText: 'کد دسترسی را وارد کنید',
+                                    hintStyle: TextStyle(color: p.inkFaint, fontSize: 13, letterSpacing: 0, fontWeight: FontWeight.w500),
+                                    prefixIcon: Icon(Icons.key_rounded, color: p.accent, size: 20),
+                                    suffixIcon: IconButton(
+                                      tooltip: _obscure ? 'نمایش کد' : 'پنهان کردن کد',
+                                      onPressed: () => setState(() => _obscure = !_obscure),
+                                      icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20),
+                                    ),
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+                                  ),
+                                ),
+                                AnimatedSize(
+                                  duration: const Duration(milliseconds: 240),
+                                  curve: Curves.easeOutCubic,
+                                  child: _error == null
+                                      ? const SizedBox(width: double.infinity)
+                                      : Container(
+                                          width: double.infinity,
+                                          margin: const EdgeInsets.only(top: 12),
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                          decoration: BoxDecoration(
+                                            color: p.dangerSoft,
+                                            borderRadius: BorderRadius.circular(Vpn13Tokens.radiusSm),
+                                            border: Border.all(color: p.danger.withValues(alpha: .35)),
+                                          ),
+                                          child: Row(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Icon(Icons.info_outline_rounded, color: p.danger, size: 18),
+                                              const SizedBox(width: 8),
+                                              Expanded(child: Text(_error!, style: TextStyle(color: p.danger, fontSize: 12, fontWeight: FontWeight.w700, height: 1.6))),
+                                            ],
+                                          ),
+                                        ),
+                                ),
+                                const SizedBox(height: 18),
+                                GradientButton(
+                                  onPressed: _busy ? null : _submit,
+                                  child: _busy
+                                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Vpn13Tokens.onGold))
+                                      : const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text('ورود به برنامه', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                                            SizedBox(width: 8),
+                                            Icon(Icons.arrow_forward_rounded),
+                                          ],
+                                        ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        InscriptionBand(
+                          child: Text(
+                            'اللهم صل علی محمد و آل محمد الائمه و المهدیین و سلم تسلیما',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: p.accent, fontSize: 13, fontWeight: FontWeight.w800, height: 1.9),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.lock_rounded, size: 13, color: p.inkFaint),
+                            const SizedBox(width: 6),
+                            Text('دسترسی خصوصی  •  نسخه ${AppConfig.version}', style: TextStyle(color: p.inkFaint, fontSize: 11, fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
+              // «البیعة لله» flag in its corner piece (top-left).
               Positioned(
-                top: 6,
-                right: 12,
+                top: 0,
+                left: 0,
+                child: SizedBox.square(
+                  dimension: 80,
+                  child: CustomPaint(
+                    painter: LachakPainter(
+                      corner: Alignment.topLeft,
+                      fill: panelColor,
+                      line: p.accent.withValues(alpha: .6),
+                    ),
+                    child: Stack(children: [
+                      Positioned(
+                        top: 12,
+                        left: 10,
+                        child: RepaintBoundary(
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              color: p.isDark ? const Color(0xFF0A2220) : Colors.white,
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(color: p.accent.withValues(alpha: .6)),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(3),
+                              child: Image(image: _loginFlagImage, width: 44, height: 28, fit: BoxFit.cover, gaplessPlayback: true),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 8,
+                right: 10,
                 child: ValueListenableBuilder<bool>(
                   valueListenable: vpn13DarkMode,
                   builder: (context, dark, _) => IconButton(
@@ -317,128 +454,8 @@ class _LoginScreenState extends State<_LoginScreen> {
                     },
                     icon: Icon(
                       dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-                      color: dark ? p.warning : p.ink,
+                      color: p.accent,
                       size: 21,
-                    ),
-                    style: IconButton.styleFrom(
-                      backgroundColor: p.surface,
-                      side: BorderSide(color: p.border),
-                    ),
-                  ),
-                ),
-              ),
-              Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(22, 64, 22, 24),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const _BrandMark(size: 92),
-                        const SizedBox(height: 18),
-                        ShaderMask(
-                          shaderCallback: (rect) => LinearGradient(
-                            colors: [p.ink, p.ink.withValues(alpha: .75)],
-                          ).createShader(rect),
-                          child: Text('VPN13', style: TextStyle(color: p.ink, fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -.5)),
-                        ),
-                        const SizedBox(height: 4),
-                        Text('اتصال امن و پایدار', style: TextStyle(color: p.inkMuted, fontSize: 13, fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 30),
-                        GlassCard(
-                          blur: true,
-                          radius: Vpn13Tokens.radiusXl,
-                          color: p.surface,
-                          padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text('ورود به برنامه', textAlign: TextAlign.center, style: TextStyle(color: p.ink, fontSize: 20, fontWeight: FontWeight.w900)),
-                              const SizedBox(height: 6),
-                              Text('برای ادامه، کد دسترسی خود را وارد کنید', textAlign: TextAlign.center, style: TextStyle(color: p.inkMuted, fontSize: 12, height: 1.8)),
-                              const SizedBox(height: 22),
-                              Padding(
-                                padding: const EdgeInsets.only(right: 4, bottom: 8),
-                                child: Text('کد ورود', style: TextStyle(color: p.ink, fontSize: 12, fontWeight: FontWeight.w800)),
-                              ),
-                              TextField(
-                                controller: _controller,
-                                obscureText: _obscure,
-                                autocorrect: false,
-                                enableSuggestions: false,
-                                textDirection: TextDirection.ltr,
-                                textAlign: TextAlign.center,
-                                onSubmitted: (_) => _submit(),
-                                style: TextStyle(color: p.ink, fontSize: 17, letterSpacing: 3, fontWeight: FontWeight.w700),
-                                decoration: InputDecoration(
-                                  hintText: 'کد دسترسی را وارد کنید',
-                                  hintStyle: TextStyle(color: p.inkFaint, fontSize: 13, letterSpacing: 0, fontWeight: FontWeight.w500),
-                                  prefixIcon: Icon(Icons.key_rounded, color: p.accent, size: 20),
-                                  suffixIcon: IconButton(
-                                    onPressed: () => setState(() => _obscure = !_obscure),
-                                    icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20),
-                                  ),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
-                                ),
-                              ),
-                              AnimatedSize(
-                                duration: const Duration(milliseconds: 240),
-                                curve: Curves.easeOutCubic,
-                                child: _error == null
-                                    ? const SizedBox(width: double.infinity)
-                                    : Container(
-                                        width: double.infinity,
-                                        margin: const EdgeInsets.only(top: 12),
-                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                        decoration: BoxDecoration(
-                                          color: p.dangerSoft,
-                                          borderRadius: BorderRadius.circular(Vpn13Tokens.radiusSm),
-                                          border: Border.all(color: p.danger.withValues(alpha: .3)),
-                                        ),
-                                        child: Row(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Icon(Icons.info_outline_rounded, color: p.danger, size: 18),
-                                            const SizedBox(width: 8),
-                                            Expanded(child: Text(_error!, style: TextStyle(color: p.danger, fontSize: 12, fontWeight: FontWeight.w700, height: 1.6))),
-                                          ],
-                                        ),
-                                      ),
-                              ),
-                              const SizedBox(height: 18),
-                              GradientButton(
-                                onPressed: _busy ? null : _submit,
-                                child: _busy
-                                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
-                                    : const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text('ورود به برنامه', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
-                                          SizedBox(width: 8),
-                                          Icon(Icons.arrow_forward_rounded),
-                                        ],
-                                      ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        Text(
-                          'اللهم صل علی محمد و آل محمد الائمه و المهدیین و سلم تسلیما',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: p.accent, fontSize: 13, fontWeight: FontWeight.w800, height: 2),
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.lock_rounded, size: 13, color: p.inkFaint),
-                            const SizedBox(width: 6),
-                            Text('دسترسی خصوصی  •  VPN13', style: TextStyle(color: p.inkFaint, fontSize: 11, fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ],
                     ),
                   ),
                 ),
@@ -451,30 +468,47 @@ class _LoginScreenState extends State<_LoginScreen> {
   }
 }
 
-/// App icon framed by a glowing gradient ring.
+/// App icon set in the well of a locked «شمسه» medallion.
 class _BrandMark extends StatelessWidget {
   const _BrandMark({required this.size});
 
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          gradient: Vpn13Tokens.accentGradient,
-          borderRadius: BorderRadius.circular(size * .32),
-          boxShadow: [
-            BoxShadow(color: Vpn13Tokens.accent.withValues(alpha: .45), blurRadius: 36, spreadRadius: -6, offset: const Offset(0, 12)),
-            BoxShadow(color: Vpn13Tokens.accentCyan.withValues(alpha: .25), blurRadius: 50, spreadRadius: -10),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(size * .29),
-          child: Image.asset('assets/icon/vpn13_icon.jpg', fit: BoxFit.cover),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final p = Vpn13Palette.of(context);
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          RepaintBoundary(
+            child: CustomPaint(
+              size: Size.square(size),
+              painter: ShamsehPainter(
+                assembly: 1,
+                fill: .55,
+                spin: 0,
+                trace: 0,
+                lineColor: p.accent,
+                ringColor: p.accent.withValues(alpha: .5),
+                haloColor: p.accent,
+                fillColors: const [Color(0x00E2B45A), Color(0x332BB3A8), Color(0x99B98A35)],
+              ),
+            ),
+          ),
+          Container(
+            width: size * .36,
+            height: size * .36,
+            decoration: ShapeDecoration(
+              shape: OctagonBorder(side: BorderSide(color: p.accent, width: 1.6)),
+              image: const DecorationImage(image: AssetImage('assets/icon/vpn13_icon.jpg'), fit: BoxFit.cover),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Shown briefly while the saved access code is being restored.
@@ -492,8 +526,8 @@ class _SplashScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const _BrandMark(size: 84),
-              const SizedBox(height: 18),
+              const _BrandMark(size: 130),
+              const SizedBox(height: 10),
               Text('VPN13', style: TextStyle(color: p.ink, fontSize: 26, fontWeight: FontWeight.w900)),
               const SizedBox(height: 22),
               SizedBox(
