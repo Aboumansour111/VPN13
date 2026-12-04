@@ -153,7 +153,7 @@ object EngineRouter {
         if (proxyTag == null) proxyTag = outbounds.firstNotNullOfOrNull { it.asJMap()?.get("tag") as? String }
 
         val dnsEndpoint = if (remoteDns.contains(':') && !remoteDns.startsWith("[")) "[$remoteDns]" else remoteDns
-        config["dns"] = jmap("servers" to jlist("tcp://$dnsEndpoint"), "queryStrategy" to "UseIPv4", "tag" to "vpn13-dns")
+        config["dns"] = jmap("servers" to jlist("tcp://$dnsEndpoint"), "queryStrategy" to "UseIP", "tag" to "vpn13-dns")
         outbounds.removeAll { val t = it.asJMap()?.get("tag"); t == "vpn13-dns-out" || t == "vpn13-dns-direct" }
         outbounds.add(jmap("tag" to "vpn13-dns-out", "protocol" to "dns",
             "settings" to jmap("rules" to jlist(jmap("action" to "hijack"), jmap("action" to "direct")))).also {
