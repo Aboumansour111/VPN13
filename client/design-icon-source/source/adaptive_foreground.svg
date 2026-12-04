@@ -5,7 +5,7 @@
 <radialGradient id="bg2" cx="760" cy="820" r="520" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0E3A3F" stop-opacity=".9"/><stop offset="1" stop-color="#0E3A3F" stop-opacity="0"/></radialGradient>
 <linearGradient id="og" x1="-380" y1="0" x2="380" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3DDCCB" stop-opacity=".25"/><stop offset=".5" stop-color="#3DDCCB"/><stop offset="1" stop-color="#A6F4EA"/></linearGradient>
 <clipPath id="front"><rect x="-420" y="0" width="840" height="200"/></clipPath>
-</defs><g transform="translate(512 515) scale(0.6) translate(-512 -515)"><g transform="translate(512 690) rotate(-12)"><ellipse cx="0" cy="0" rx="390" ry="96" fill="none" stroke="url(#og)" stroke-width="22"/></g>
+</defs><g transform="translate(512 515) scale(0.7) translate(-512 -515)"><g transform="translate(512 690) rotate(-12)"><ellipse cx="0" cy="0" rx="390" ry="96" fill="none" stroke="url(#og)" stroke-width="22"/></g>
 <path d="M512 168 C606 222 704 246 802 254 L802 512 C802 690 678 800 512 862 C346 800 222 690 222 512 L222 254 C320 246 418 222 512 168 Z" fill="url(#sg)" stroke="#0A0D14" stroke-opacity=".35" stroke-width="10"/>
 <path d="M512 222 C592 266 676 288 756 296 L756 512 C756 660 654 754 512 808 C370 754 268 660 268 512 L268 296 C348 288 432 266 512 222 Z" fill="none" stroke="url(#hl)" stroke-width="8"/>
 <g fill="none" stroke="#FFFFFF" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"><path d="M372 444 L438 400 L438 664"/><path d="M528 430 C556 404 590 398 618 402 C660 408 682 436 682 470 C682 508 652 530 600 532 C656 534 690 560 690 600 C690 640 660 668 612 670 C576 672 546 660 520 636"/></g>

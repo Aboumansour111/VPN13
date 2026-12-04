@@ -23,12 +23,12 @@ def svg(body,bg=False):
 def scaled(s): return f'<g transform="translate(512 515) scale({s}) translate(-512 -515)">{mark()}</g>'
 files={
  'vpn13_mark.svg':svg(mark()),
- 'vpn13_logo_master.svg':svg(scaled(0.86),True),
- 'adaptive_foreground.svg':svg(scaled(0.60)),
+ 'vpn13_logo_master.svg':svg(scaled(1.06),True),
+ 'adaptive_foreground.svg':svg(scaled(0.70)),
  'adaptive_background.svg':svg('',True),
  'splash.svg':svg(scaled(1.0)),
 }
-mono=f'<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><g transform="translate(512 515) scale(0.60) translate(-512 -515)"><path d="{SHIELD}" fill="none" stroke="#fff" stroke-width="56" stroke-linejoin="round"/><g fill="none" stroke="#FFFFFF" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"><path d="{ONE}"/><path d="{THREE}"/></g></g></svg>'
+mono=f'<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><g transform="translate(512 515) scale(0.70) translate(-512 -515)"><path d="{SHIELD}" fill="none" stroke="#fff" stroke-width="56" stroke-linejoin="round"/><g fill="none" stroke="#FFFFFF" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"><path d="{ONE}"/><path d="{THREE}"/></g></g></svg>'
 files['monochrome.svg']=mono
 for n,c in files.items():
     open(n,'w').write(c); cairosvg.svg2png(bytestring=c.encode(),write_to=n.replace('.svg','.png'),output_width=1024,output_height=1024)
