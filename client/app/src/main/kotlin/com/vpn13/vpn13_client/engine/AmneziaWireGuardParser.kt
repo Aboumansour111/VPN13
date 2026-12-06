@@ -20,8 +20,9 @@ object AmneziaWireGuardParser {
 
     fun toXrayConfiguration(source: String): String {
         val sections = parseSections(source)
-        val iface = sections.firstOrNull { it.first == "interface" }?.second
-            ?: throw ProfileFormatException("بخش [Interface] در کانفیگ AmneziaWG پیدا نشد.")
+        val interfaceSections = sections.filter { it.first == "interface" }
+        if (interfaceSections.size != 1) throw ProfileFormatException("کانفیگ باید دقیقاً یک بخش [Interface] داشته باشد.")
+        val iface = interfaceSections.single().second
         val peers = sections.filter { it.first == "peer" }.map { it.second }
         if (peers.isEmpty()) throw ProfileFormatException("حداقل یک بخش [Peer] لازم است.")
 
@@ -36,6 +37,8 @@ object AmneziaWireGuardParser {
         }
 
         val peerConfigs = peers.mapIndexed { index, peer ->
+            val unknownPeerKey = peer.keys.firstOrNull { it !in setOf("publickey", "presharedkey", "endpoint", "allowedips", "persistentkeepalive") }
+            if (unknownPeerKey != null) throw ProfileFormatException("پارامتر ناشناخته در Peer شماره ${index + 1}: $unknownPeerKey")
             val publicKey = peer["publickey"]?.trim().orEmpty()
             val endpoint = peer["endpoint"]?.trim().orEmpty()
             if (publicKey.isEmpty()) throw ProfileFormatException("PublicKey در بخش Peer شماره ${index + 1} وجود ندارد.")
