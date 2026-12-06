@@ -90,7 +90,7 @@ object AmneziaWireGuardParser {
         for (key in sharedPadding) {
             val value = iface[key]?.trim()?.takeIf { it.isNotEmpty() } ?: "0"
             if (value != "0") {
-                throw ProfileFormatException("این پروفایل AmneziaWG دارای $key فعال است؛ هسته فعلی VPN13 فقط حالت سازگار با WireGuard استاندارد را می‌پذیرد.")
+                throw ProfileFormatException("این پروفایل AmneziaWG دارای ${key.uppercase()} فعال است؛ هسته فعلی VPN13 فقط حالت سازگار با WireGuard استاندارد را می‌پذیرد.")
             }
         }
         for ((key, expected) in standardHeaders) {
