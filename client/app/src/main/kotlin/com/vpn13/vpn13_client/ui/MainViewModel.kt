@@ -13,6 +13,7 @@ import com.vpn13.vpn13_client.data.ServerItem
 import com.vpn13.vpn13_client.data.ServerRepository
 import com.vpn13.vpn13_client.data.SettingsStore
 import com.vpn13.vpn13_client.engine.ConnectionDiagnostics
+import com.vpn13.vpn13_client.engine.AmneziaWireGuardParser
 import com.vpn13.vpn13_client.engine.EngineRouter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
