@@ -215,7 +215,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         val iface = config.getInterface()
         if (iface.getAddresses().isEmpty()) throw IllegalArgumentException("در کانفیگ AmneziaWG هیچ Addressای تعریف نشده است.")
         if (config.getPeers().isEmpty()) throw IllegalArgumentException("در کانفیگ AmneziaWG هیچ Peerای تعریف نشده است.")
-        if (config.getPeers().any { it.getEndpoint().isEmpty }) {
+        if (config.getPeers().any { !it.getEndpoint().isPresent }) {
             throw IllegalArgumentException("برای تمام Peerهای AmneziaWG باید Endpoint مشخص شده باشد.")
         }
 
