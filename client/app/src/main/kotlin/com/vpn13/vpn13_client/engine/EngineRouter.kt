@@ -73,6 +73,9 @@ object EngineRouter {
         val value = source.trim()
         if (value.lowercase().startsWith("aether://")) return aetherConfiguration(remoteDns)
         if (shareScheme.containsMatchIn(value)) return enableTrafficStats(XrayProfileParser.parse(value).getFullConfiguration(), remoteDns)
+        if (AmneziaWireGuardParser.looksLikeConfig(value)) {
+            return enableTrafficStats(AmneziaWireGuardParser.toXrayConfiguration(value), remoteDns)
+        }
 
         val decoded = JsonAny.tryDecode(value).asJMap() ?: throw ProfileFormatException("فرمت کانفیگ برای هسته Xray معتبر نیست.")
         val hasOutbounds = decoded["outbounds"] is List<*>
@@ -208,7 +211,7 @@ object ConnectionDiagnostics {
     fun describeProfile(source: String): String {
         val v = source.trim()
         val sep = v.indexOf("://")
-        val scheme = if (sep > 0) v.substring(0, sep).lowercase() else if (v.startsWith("{")) "json" else "unknown"
+        val scheme = if (AmneziaWireGuardParser.looksLikeConfig(v)) "amneziawg" else if (sep > 0) v.substring(0, sep).lowercase() else if (v.startsWith("{")) "json" else "unknown"
         return "scheme=$scheme length=${v.length}"
     }
 
