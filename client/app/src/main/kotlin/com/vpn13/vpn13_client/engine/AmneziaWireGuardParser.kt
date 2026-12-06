@@ -14,9 +14,11 @@ object AmneziaWireGuardParser {
     private val clientOnlyFields = setOf("jc", "jmin", "jmax", "i1", "i2", "i3", "i4", "i5",
         "rekeyaftertime", "rekeytimeout", "rejectaftertime", "keepalivetimeout", "maxhandshakeattempts")
 
-    fun looksLikeConfig(source: String): Boolean =
-        source.trimStart().startsWith("[Interface]", ignoreCase = true) ||
-            Regex("(?im)^\\s*\\[Interface]\\s*$").containsMatchIn(source)
+    fun looksLikeConfig(source: String): Boolean {
+        val normalized = source.removePrefix("\uFEFF").trimStart()
+        return normalized.startsWith("[Interface]", ignoreCase = true) ||
+            Regex("(?im)^\\s*\\[Interface]\\s*$").containsMatchIn(normalized)
+    }
 
     fun toXrayConfiguration(source: String): String {
         val sections = parseSections(source)
@@ -32,9 +34,10 @@ object AmneziaWireGuardParser {
         if (addresses.isEmpty()) throw ProfileFormatException("Address در بخش [Interface] وجود ندارد.")
 
         validateCompatibility(iface)
-        val mtu = iface["mtu"]?.trim()?.toIntOrNull()?.also {
-            if (it !in 576..9000) throw ProfileFormatException("مقدار MTU معتبر نیست.")
-        }
+        val mtuValue = iface["mtu"]?.trim()
+        val mtu = mtuValue?.toIntOrNull()
+        if (mtuValue != null && (mtu == null || mtu !in 576..9000))
+            throw ProfileFormatException("مقدار MTU معتبر نیست.")
 
         val peerConfigs = peers.mapIndexed { index, peer ->
             val unknownPeerKey = peer.keys.firstOrNull { it !in setOf("publickey", "presharedkey", "endpoint", "allowedips", "persistentkeepalive") }
@@ -44,9 +47,11 @@ object AmneziaWireGuardParser {
             if (publicKey.isEmpty()) throw ProfileFormatException("PublicKey در بخش Peer شماره ${index + 1} وجود ندارد.")
             validateEndpoint(endpoint, index)
             val allowed = splitList(peer["allowedips"])
-            val keepAlive = peer["persistentkeepalive"]?.trim()?.toIntOrNull()?.also {
-                if (it !in 0..65535) throw ProfileFormatException("PersistentKeepalive در Peer شماره ${index + 1} معتبر نیست.")
-            }
+            val keepAliveValue = peer["persistentkeepalive"]?.trim()
+            val keepAlive = keepAliveValue?.takeUnless { it.equals("off", ignoreCase = true) }?.toIntOrNull()
+            if (keepAliveValue != null && !keepAliveValue.equals("off", ignoreCase = true) &&
+                (keepAlive == null || keepAlive !in 0..65535))
+                throw ProfileFormatException("PersistentKeepalive در Peer شماره ${index + 1} معتبر نیست.")
             jmap("publicKey" to publicKey, "endpoint" to endpoint).apply {
                 peer["presharedkey"]?.trim()?.takeIf { it.isNotEmpty() }?.let { put("preSharedKey", it) }
                 if (allowed.isNotEmpty()) put("allowedIPs", allowed.toMutableList())
@@ -123,7 +128,7 @@ object AmneziaWireGuardParser {
             result += name to current.toMap()
             current = linkedMapOf()
         }
-        source.lineSequence().forEachIndexed { index, raw ->
+        source.removePrefix("\uFEFF").lineSequence().forEachIndexed { index, raw ->
             val line = raw.substringBefore('#').trim()
             if (line.isEmpty()) return@forEachIndexed
             if (line.startsWith("[") && line.endsWith("]")) {
