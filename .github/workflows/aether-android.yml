@@ -32,7 +32,7 @@ jobs:
       - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358
+          packages: platform-tools platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0 ndk;28.2.13676358 ndk;26.1.10909125
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -44,6 +44,22 @@ jobs:
 
       - name: Install native build dependencies
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build pkg-config libssl-dev python3
+
+      - name: Build official AmneziaWG userspace backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          awg_dir="$RUNNER_TEMP/amneziawg-android"
+          git clone https://github.com/amnezia-vpn/amneziawg-android.git "$awg_dir"
+          git -C "$awg_dir" checkout ff15093bf3856fea0947923474870b86efb682f0
+          git -C "$awg_dir" submodule update --init --recursive
+          (
+            cd "$awg_dir"
+            ./gradlew --no-daemon :tunnel:assembleRelease
+          )
+          mkdir -p client/app/libs client/app/src/main/assets
+          install -m 644 "$awg_dir/tunnel/build/outputs/aar/tunnel-release.aar" client/app/libs/amneziawg-tunnel.aar
+          install -m 644 "$awg_dir/COPYING" client/app/src/main/assets/AMNEZIAWG-LICENSE.txt
 
       - name: Build Aether and Psiphon for all Android ABIs
         shell: bash
@@ -159,7 +175,7 @@ jobs:
             echo "::error::APK is signed with the debug key"; exit 1
           fi
           for abi in armeabi-v7a arm64-v8a x86_64; do
-            unzip -l "$APK" | grep -E "lib/$abi/(libaether|libpsiphon-tunnel-core|libgojni)\\.so"
+            unzip -l "$APK" | grep -E "lib/$abi/(libaether|libpsiphon-tunnel-core|libgojni|libwg-go)\\.so"
           done
 
       - name: Upload APK
