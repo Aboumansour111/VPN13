@@ -51,7 +51,7 @@
   "id": 3,
   "name": "AmneziaWG",
   "description": "AmneziaWG / WireGuard-compatible",
-  "config": "[Interface]\\nPrivateKey = YOUR_PRIVATE_KEY\\nAddress = 10.0.0.2/32\\nMTU = 1280\\nS1 = 0\\nS2 = 0\\nS3 = 0\\nS4 = 0\\nH1 = 1\\nH2 = 2\\nH3 = 3\\nH4 = 4\\n[Peer]\\nPublicKey = SERVER_PUBLIC_KEY\\nAllowedIPs = 0.0.0.0/0, ::/0\\nEndpoint = example.com:51820"
+  "config": "[Interface]\nPrivateKey = YOUR_PRIVATE_KEY\nAddress = 10.0.0.2/32\nMTU = 1280\nS1 = 0\nS2 = 0\nS3 = 0\nS4 = 0\nH1 = 1\nH2 = 2\nH3 = 3\nH4 = 4\n[Peer]\nPublicKey = SERVER_PUBLIC_KEY\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = example.com:51820"
 }
 ```
 
