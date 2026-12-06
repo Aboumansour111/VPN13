@@ -14,6 +14,7 @@ import android.system.OsConstants
 import org.amnezia.awg.GoBackend as AmneziaNative
 import org.amnezia.awg.backend.GoBackend as AmneziaBackendLoader
 import org.amnezia.awg.config.Config as AmneziaConfig
+import com.vpn13.vpn13_client.engine.ConnectionDiagnostics
 import java.io.BufferedReader
 import java.io.StringReader
 import libv2ray.CoreCallbackHandler
@@ -29,6 +30,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
     @Volatile private var tunnel: ParcelFileDescriptor? = null
     @Volatile private var controller: CoreController? = null
     @Volatile private var amneziaHandle: Int? = null
+    private val amneziaLock = Any()
     @Volatile private var lastAwgUploadSample = 0L
     @Volatile private var lastAwgDownloadSample = 0L
     private val worker = Executors.newSingleThreadExecutor()
@@ -191,10 +193,11 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             publish("connected", if (aetherLink.isNullOrBlank()) "هسته Xray فعال شد" else "هسته‌های Xray و Aether فعال شدند")
         } catch (error: Exception) {
             val failedTotalMs = android.os.SystemClock.elapsedRealtime() - startupAt
-            DiagnosticsStore.record(applicationContext, "connection_failed", "total_ms=$failedTotalMs error_class=${error.javaClass.simpleName} error=${error.message ?: ""}")
-            android.util.Log.e("VPN13-Startup", "TIMING connection_failed_total_ms=$failedTotalMs error_class=${error.javaClass.simpleName}", error)
+            val safeMessage = ConnectionDiagnostics.sanitize(error.message ?: error.javaClass.simpleName)
+            DiagnosticsStore.record(applicationContext, "connection_failed", "total_ms=$failedTotalMs error_class=${error.javaClass.simpleName} error=$safeMessage")
+            android.util.Log.e("VPN13-Startup", "TIMING connection_failed_total_ms=$failedTotalMs error_class=${error.javaClass.simpleName} error=$safeMessage")
             if (operationGeneration.get() == generation) {
-                publish("error", error.message ?: error.javaClass.simpleName)
+                publish("error", safeMessage)
                 stopCoreAndTunnel()
                 stopSelf()
             } else {
@@ -208,10 +211,13 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         rawConfig: String, fallbackDns: String, excludedApps: List<String>, generation: Long, startupAt: Long,
     ) {
         publish("connecting", "در حال راه‌اندازی هستهٔ AmneziaWG")
-        val config = AmneziaConfig.parse(BufferedReader(StringReader(rawConfig)))
+        val config = AmneziaConfig.parse(BufferedReader(StringReader(rawConfig.removePrefix("\uFEFF"))))
         val iface = config.getInterface()
         if (iface.getAddresses().isEmpty()) throw IllegalArgumentException("در کانفیگ AmneziaWG هیچ Addressای تعریف نشده است.")
         if (config.getPeers().isEmpty()) throw IllegalArgumentException("در کانفیگ AmneziaWG هیچ Peerای تعریف نشده است.")
+        if (config.getPeers().any { it.getEndpoint().isEmpty }) {
+            throw IllegalArgumentException("برای تمام Peerهای AmneziaWG باید Endpoint مشخص شده باشد.")
+        }
 
         // Resolve peer hostnames before serializing the userspace config. The
         // official backend retries DNS because unresolved endpoints are omitted
@@ -226,6 +232,10 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             Thread.sleep(1_000)
             ensureCurrentOperation(generation)
         }
+
+        // Load native code before creating the TUN fd so a missing ABI library
+        // cannot leave an established VPN interface behind.
+        AmneziaBackendLoader(applicationContext)
 
         val builder = Builder()
             .setSession(profileName)
@@ -278,23 +288,23 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         tunnel = null
         established.close()
 
-        // Load the official AmneziaWG Go userspace implementation, then attach
-        // it to the TUN fd created by this existing VpnService.
-        AmneziaBackendLoader(applicationContext)
-        val handle = AmneziaNative.awgTurnOn("vpn13", tunFd, config.toAwgUserspaceString())
+        // Attach the official AmneziaWG userspace engine to this service's TUN fd.
+        val handle = synchronized(amneziaLock) {
+            AmneziaNative.awgTurnOn("vpn13", tunFd, config.toAwgUserspaceString())
+        }
         if (handle < 0) throw IllegalStateException("راه‌اندازی هسته AmneziaWG ناموفق بود (کد $handle).")
         amneziaHandle = handle
 
-        val socket4 = AmneziaNative.awgGetSocketV4(handle)
+        val socket4 = synchronized(amneziaLock) { AmneziaNative.awgGetSocketV4(handle) }
         if (socket4 >= 0 && !protect(socket4)) throw IllegalStateException("محافظت از سوکت IPv4 هسته AmneziaWG ناموفق بود.")
-        val socket6 = AmneziaNative.awgGetSocketV6(handle)
+        val socket6 = synchronized(amneziaLock) { AmneziaNative.awgGetSocketV6(handle) }
         if (socket6 >= 0 && !protect(socket6)) throw IllegalStateException("محافظت از سوکت IPv6 هسته AmneziaWG ناموفق بود.")
 
         val handshakeDeadline = android.os.SystemClock.elapsedRealtime() + 45_000L
         var handshakeReady = false
         while (android.os.SystemClock.elapsedRealtime() < handshakeDeadline) {
             ensureCurrentOperation(generation)
-            val state = AmneziaNative.awgGetConfig(handle).orEmpty()
+            val state = synchronized(amneziaLock) { AmneziaNative.awgGetConfig(handle) }.orEmpty()
             val latestHandshake = Regex("(?m)^last_handshake_time_sec=(\\d+)")
                 .findAll(state).mapNotNull { it.groupValues[1].toLongOrNull() }.maxOrNull() ?: 0L
             if (latestHandshake > 0L) {
@@ -324,7 +334,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         statsTask = statsWorker.scheduleWithFixedDelay({
             if (amneziaHandle != handle || currentState != "connected") return@scheduleWithFixedDelay
             try {
-                val state = AmneziaNative.awgGetConfig(handle) ?: return@scheduleWithFixedDelay
+                val state = synchronized(amneziaLock) { AmneziaNative.awgGetConfig(handle) } ?: return@scheduleWithFixedDelay
                 val uploaded = Regex("(?m)^tx_bytes=(\\d+)").findAll(state)
                     .sumOf { it.groupValues[1].toLongOrNull() ?: 0L }
                 val downloaded = Regex("(?m)^rx_bytes=(\\d+)").findAll(state)
@@ -354,7 +364,9 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
     private fun stopCoreAndTunnel() {
         stopStatsPolling()
         try {
-            amneziaHandle?.let { handle -> AmneziaNative.awgTurnOff(handle) }
+            synchronized(amneziaLock) {
+                amneziaHandle?.let { handle -> AmneziaNative.awgTurnOff(handle) }
+            }
         } catch (error: Exception) {
             android.util.Log.w("VPN13-Startup", "AmneziaWG stop failed", error)
         } finally {
