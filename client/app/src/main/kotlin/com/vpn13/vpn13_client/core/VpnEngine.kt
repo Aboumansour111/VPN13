@@ -27,12 +27,16 @@ object VpnEngine {
 
     val status get() = XrayVpnService.status
 
-    fun connect(context: Context, config: String, profileName: String, dnsAddress: String, excludedApps: List<String>, aetherLink: String?) {
-        require(config.isNotBlank()) { "Xray config is empty" }
+    fun connect(
+        context: Context, config: String, profileName: String, dnsAddress: String,
+        excludedApps: List<String>, aetherLink: String?, amneziaConfig: String? = null,
+    ) {
+        require(config.isNotBlank() || !amneziaConfig.isNullOrBlank()) { "VPN config is empty" }
         val app = context.applicationContext
         val intent = Intent(app, XrayVpnService::class.java)
             .setAction(XrayVpnService.ACTION_START)
             .putExtra(XrayVpnService.EXTRA_CONFIG, config)
+            .putExtra(XrayVpnService.EXTRA_AMNEZIA_CONFIG, amneziaConfig)
             .putExtra(XrayVpnService.EXTRA_PROFILE_NAME, profileName)
             .putExtra(XrayVpnService.EXTRA_AETHER_LINK, aetherLink)
             .putExtra(XrayVpnService.EXTRA_DNS, dnsAddress)
