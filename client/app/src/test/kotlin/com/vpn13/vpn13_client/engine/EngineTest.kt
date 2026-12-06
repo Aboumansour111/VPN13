@@ -108,4 +108,65 @@ class EngineTest {
         assertTrue(clean.contains("failed"))
         assertThrows(Exception::class.java) { XrayProfileParser.parse("ss://") }
     }
+    @Test fun amneziaWireGuardConfigUsesCompatibleXrayOutbound() {
+        val privateKey = "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
+        val publicKey = "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXpBQkNERUY="
+        val source = """
+            [Interface]
+            PrivateKey = $privateKey
+            Address = 172.16.0.2, 2606:4700:110:8cd3::1
+            DNS = 1.1.1.1, 2606:4700:4700::1111
+            MTU = 1280
+            Jc = 4
+            Jmin = 40
+            Jmax = 70
+            S1 = 0
+            S2 = 0
+            S3 = 0
+            S4 = 0
+            H1 = 1
+            H2 = 2
+            H3 = 3
+            H4 = 4
+            I1 = <b 0x01020304>
+            I2 = <b 0x05060708>
+
+            [Peer]
+            PublicKey = $publicKey
+            AllowedIPs = 0.0.0.0/0, ::/0
+            Endpoint = 162.159.192.9:864
+        """.trimIndent()
+
+        val config = JsonAny.decode(EngineRouter.toXrayConfiguration(source)).asJMap()!!
+        val outbound = proxy(config)
+        assertEquals("wireguard", outbound["protocol"])
+        val settings = outbound["settings"].asJMap()!!
+        assertEquals(privateKey, settings["secretKey"])
+        assertEquals(listOf("172.16.0.2/32", "2606:4700:110:8cd3::1/128"), settings["address"])
+        assertEquals(1280L, settings["mtu"])
+        val peer = (settings["peers"] as List<*>).single().asJMap()!!
+        assertEquals(publicKey, peer["publicKey"])
+        assertEquals("162.159.192.9:864", peer["endpoint"])
+        assertEquals(listOf("0.0.0.0/0", "::/0"), peer["allowedIPs"])
+        assertEquals(listOf("1.1.1.1", "2606:4700:4700::1111"), settings["remoteDNS"])
+        assertEquals("UseIP", config["dns"].asJMap()!!["queryStrategy"])
+    }
+
+    @Test fun amneziaWireGuardRejectsActiveSharedObfuscation() {
+        val source = """
+            [Interface]
+            PrivateKey = MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=
+            Address = 10.0.0.2/32
+            S1 = 32
+            [Peer]
+            PublicKey = YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXpBQkNERUY=
+            Endpoint = example.com:51820
+            AllowedIPs = 0.0.0.0/0
+        """.trimIndent()
+        val error = assertThrows(ProfileFormatException::class.java) {
+            EngineRouter.toXrayConfiguration(source)
+        }
+        assertTrue(error.message!!.contains("S1"))
+    }
+
 }
