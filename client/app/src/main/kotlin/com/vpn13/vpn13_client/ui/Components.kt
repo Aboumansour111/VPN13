@@ -369,6 +369,7 @@ fun protocolLabel(config: String, name: String, description: String?): String {
         val proto = Regex("protocol=([a-z\\-]+)").find(c)?.groupValues?.get(1)
         return when (proto) { "wg-over-masque" -> "AETHER • WG/MASQUE"; "mim" -> "AETHER • MIM"; "wireguard", "wg" -> "AETHER • WG"; else -> "AETHER" }
     }
+    if (c.startsWith("[interface]") || hint.contains("amneziawg")) return "AMNEZIAWG"
     return when {
         has("vless") -> "VLESS"
         has("vmess") -> "VMESS"
