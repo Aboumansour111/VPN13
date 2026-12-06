@@ -259,6 +259,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val server = s.selected ?: return
         if (s.busy) return
         val isAether = EngineRouter.isAether(server.config)
+        val isAmnezia = AmneziaWireGuardParser.looksLikeConfig(server.config)
         cancelConnectRequested = false
         _state.update { it.copy(busy = true, checkingHandshake = true, connectionPingMs = null, connectionError = null) }
         viewModelScope.launch {
@@ -266,8 +267,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             VpnEngine.record(ctx, "connect_attempt", ConnectionDiagnostics.describeProfile(server.config))
             try {
                 val dns = _state.value.dnsAddress
-                val xrayConfig = EngineRouter.toXrayConfiguration(server.config, dns)
-                VpnEngine.record(ctx, "profile_parsed", ConnectionDiagnostics.describeXrayConfig(xrayConfig))
+                val xrayConfig = if (isAmnezia) "" else EngineRouter.toXrayConfiguration(server.config, dns)
+                VpnEngine.record(ctx, "profile_parsed", if (isAmnezia) "engine=amneziawg-native" else ConnectionDiagnostics.describeXrayConfig(xrayConfig))
                 stage = "notification_permission"
                 try {
                     val granted = PermissionBroker.requestNotifications()
@@ -283,7 +284,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (!granted) throw IllegalStateException("مجوز VPN صادر نشد.")
 
                 // Aether's SOCKS listener exists only after the native process starts.
-                if (!isAether) {
+                if (!isAether && !isAmnezia) {
                     stage = "preconnect_test"
                     try {
                         val d = withTimeout(30_000) { VpnEngine.measureOutboundDelay(ctx, xrayConfig) }
@@ -299,8 +300,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (cancelConnectRequested) { VpnEngine.record(ctx, "connect_cancelled", "stage=$stage"); return@launch }
                 _state.update { it.copy(checkingHandshake = false) }
                 stage = "start_service"
-                VpnEngine.record(ctx, "service_start_requested", "aether=$isAether")
-                VpnEngine.connect(ctx, xrayConfig, server.name, dns, _state.value.excludedApps.toList(), if (isAether) server.config else null)
+                VpnEngine.record(ctx, "service_start_requested", "aether=$isAether amneziawg=$isAmnezia")
+                VpnEngine.connect(
+                    ctx, xrayConfig, server.name, dns, _state.value.excludedApps.toList(),
+                    if (isAether) server.config else null,
+                    if (isAmnezia) server.config else null,
+                )
             } catch (e: Exception) {
                 VpnEngine.record(ctx, "connect_failed", "stage=$stage error_type=${e.javaClass.simpleName} error=${ConnectionDiagnostics.sanitize(e)}")
                 _state.update { it.copy(checkingHandshake = false, connectionPingMs = null, connectionError = "اتصال برقرار نشد.\n${e.message ?: e}") }
