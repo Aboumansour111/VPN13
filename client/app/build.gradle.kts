@@ -41,7 +41,6 @@ android {
         versionCode = vpnVersionCode
         versionName = vpnVersionName
         buildConfigField("String", "SERVERS_URL", "\"https://script.google.com/macros/s/AKfycbyweBnmlmUIpqNN5D1-GdUxH7hqxj7FpEbwVhHkkat4ecczIml45SpqYSH3Icp49mNNBA/exec\"")
-        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
 
     buildFeatures {
@@ -58,6 +57,16 @@ android {
     // (initCoreEnv reads from there), so they were ~7 MB of dead weight in the APK.
     androidResources {
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!geoip.dat:!geosite.dat:!geoip-only-cn-private.dat"
+    }
+
+    // One small APK per CPU plus a universal one (ARM64 is what almost every phone needs).
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
+        }
     }
 
     sourceSets {

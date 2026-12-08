@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -69,18 +70,49 @@ import kotlin.math.min
 
 const val SALAWAT = "اللهم صل علی محمد و آل محمد الائمه و المهدیین و سلم تسلیما"
 
-/** Ambient backdrop: two soft colour fields; a mint field rises when protected. */
+/**
+ * «Aurora» backdrop: three slowly drifting colour fields, a faint star field and a
+ * perspective grid horizon. When protected, the aurora warms into mint.
+ */
 @Composable
 fun AmbientBackground(connected: Boolean, content: @Composable BoxScope.() -> Unit) {
     val p = LocalPalette.current
-    val glow by animateColorAsState(if (connected) p.success.copy(alpha = if (p.isDark) .22f else .18f) else p.bgGlowA.copy(alpha = if (p.isDark) .55f else .7f), tween(900), label = "glow")
+    val glow by animateColorAsState(if (connected) p.success.copy(alpha = if (p.isDark) .30f else .22f) else p.bgGlowA.copy(alpha = if (p.isDark) .70f else .75f), tween(1200), label = "glow")
+    val glowC by animateColorAsState(if (connected) p.accent2.copy(alpha = .28f) else p.accent.copy(alpha = if (p.isDark) .22f else .16f), tween(1200), label = "glowC")
+    val t = rememberInfiniteTransition(label = "aurora")
+    val drift by t.animateFloat(0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
+    val twinkle by t.animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Reverse), label = "tw")
+    val stars = remember {
+        val rnd = java.util.Random(13)
+        List(46) { floatArrayOf(rnd.nextFloat(), rnd.nextFloat() * .62f, .6f + rnd.nextFloat() * 1.4f, rnd.nextFloat()) }
+    }
     Box(
         Modifier
             .fillMaxSize()
             .background(p.bg)
             .drawBehind {
-                drawCircle(Brush.radialGradient(listOf(glow, Color.Transparent), center = Offset(size.width * .8f, size.height * .12f), radius = size.width * .9f))
-                drawCircle(Brush.radialGradient(listOf(p.bgGlowB.copy(alpha = if (p.isDark) .5f else .6f), Color.Transparent), center = Offset(size.width * .1f, size.height * .75f), radius = size.width * .8f))
+                val w = size.width; val h = size.height
+                val dx = (drift - .5f) * w * .18f
+                drawCircle(Brush.radialGradient(listOf(glow, Color.Transparent), center = Offset(w * .82f + dx, h * .10f), radius = w * .95f))
+                drawCircle(Brush.radialGradient(listOf(p.bgGlowB.copy(alpha = if (p.isDark) .55f else .6f), Color.Transparent), center = Offset(w * .08f - dx, h * .78f), radius = w * .85f))
+                drawCircle(Brush.radialGradient(listOf(glowC, Color.Transparent), center = Offset(w * .35f + dx * .6f, h * .42f), radius = w * .55f))
+                if (p.isDark) stars.forEach { st ->
+                    val a = (.25f + .55f * kotlin.math.abs(kotlin.math.sin((twinkle + st[3]) * 3.14159f))) * .7f
+                    drawCircle(Color.White.copy(alpha = a), radius = st[2] * density * .9f, center = Offset(st[0] * w, st[1] * h))
+                }
+                // Perspective grid horizon near the bottom.
+                val horizon = h * .80f
+                val line = (if (connected) p.success else p.accent).copy(alpha = if (p.isDark) .10f else .07f)
+                for (i in 0..7) {
+                    val y = horizon + (h - horizon) * (i / 7f) * (i / 7f)
+                    drawLine(line, Offset(0f, y), Offset(w, y), strokeWidth = density * .8f)
+                }
+                for (i in -6..6) {
+                    val xTop = w / 2f + i * w * .06f
+                    val xBot = w / 2f + i * w * .26f
+                    drawLine(line, Offset(xTop, horizon), Offset(xBot, h), strokeWidth = density * .8f)
+                }
+                drawRect(Brush.verticalGradient(listOf(p.bg, Color.Transparent), startY = horizon - 2f, endY = horizon + (h - horizon) * .5f), topLeft = Offset(0f, horizon - 2f), size = Size(w, (h - horizon) * .5f))
             },
         content = content,
     )
@@ -186,20 +218,26 @@ fun Wordmark(fontSize: Float = 20f) {
 
 enum class PowerMode { Idle, Working, Connected }
 
-/** Clean circular power button: soft ring, spinning arc while connecting, glow when connected. */
+/**
+ * Power orb: a conic gradient ring that rotates, orbiting sparks while connecting,
+ * sonar waves radiating when protected, and a glassy 3D core.
+ */
 @Composable
-fun PowerButton(mode: PowerMode, enabled: Boolean, cancellable: Boolean, waiting: Boolean, onClick: () -> Unit, size: Dp = 196.dp) {
+fun PowerButton(mode: PowerMode, enabled: Boolean, cancellable: Boolean, waiting: Boolean, onClick: () -> Unit, size: Dp = 210.dp) {
     val p = LocalPalette.current
     val haptics = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .95f else 1f, tween(140), label = "press")
+    val scale by animateFloatAsState(if (pressed) .94f else 1f, tween(140), label = "press")
     val connected = mode == PowerMode.Connected
+    val working = mode == PowerMode.Working
     val tint by animateColorAsState(if (connected) p.success else p.accent, tween(500), label = "tint")
+    val tint2 by animateColorAsState(if (connected) p.accent2 else p.accent2, tween(500), label = "tint2")
     val infinite = rememberInfiniteTransition(label = "power")
-    val spin by infinite.animateFloat(0f, 360f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "spin")
-    val pulse by infinite.animateFloat(.55f, 1f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
-    val glowAlpha by animateFloatAsState(if (connected) 1f else if (mode == PowerMode.Working) .5f else .25f, tween(700), label = "glowA")
+    val spin by infinite.animateFloat(0f, 360f, infiniteRepeatable(tween(if (working) 1100 else 9000, easing = LinearEasing)), label = "spin")
+    val wave by infinite.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "wave")
+    val pulse by infinite.animateFloat(.6f, 1f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
+    val glowAlpha by animateFloatAsState(if (connected) 1f else if (working) .65f else .3f, tween(700), label = "glowA")
     val icon = when { waiting -> Icons.Rounded.HourglassTop; cancellable -> Icons.Rounded.Close; else -> Icons.Rounded.PowerSettingsNew }
 
     Box(
@@ -209,33 +247,58 @@ fun PowerButton(mode: PowerMode, enabled: Boolean, cancellable: Boolean, waiting
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val r = this.size.minDimension / 2f
-            val glow = tint.copy(alpha = .38f * glowAlpha * (if (connected) pulse else 1f))
-            drawCircle(Brush.radialGradient(listOf(glow, Color.Transparent), radius = r), radius = r)
-            val ringR = r * .80f
-            drawCircle(tint.copy(alpha = .16f), radius = ringR, style = Stroke(3.dp.toPx()))
-            if (mode == PowerMode.Working) {
-                drawArc(
-                    Brush.sweepGradient(listOf(Color.Transparent, tint)), startAngle = spin, sweepAngle = 110f, useCenter = false,
-                    topLeft = Offset(center.x - ringR, center.y - ringR), size = Size(ringR * 2, ringR * 2), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round),
+            val ringR = r * .74f
+            // Halo
+            drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = .42f * glowAlpha * (if (connected) pulse else 1f)), Color.Transparent), radius = r), radius = r)
+            // Sonar waves when protected
+            if (connected) for (k in 0..2) {
+                val f = (wave + k / 3f) % 1f
+                drawCircle(tint.copy(alpha = (1f - f) * .45f), radius = ringR + (r - ringR) * f * 1.05f, style = Stroke(1.6.dp.toPx() * (1f - f) + .5f))
+            }
+            // Track + tick marks
+            drawCircle(tint.copy(alpha = .14f), radius = ringR, style = Stroke(10.dp.toPx()))
+            for (i in 0 until 60) {
+                val ang = Math.toRadians(i * 6.0 + spin * .15).toFloat()
+                val inner = ringR + 9.dp.toPx(); val outer = inner + (if (i % 5 == 0) 6.dp.toPx() else 3.dp.toPx())
+                drawLine(tint.copy(alpha = if (i % 5 == 0) .45f else .2f),
+                    Offset(center.x + inner * kotlin.math.cos(ang), center.y + inner * kotlin.math.sin(ang)),
+                    Offset(center.x + outer * kotlin.math.cos(ang), center.y + outer * kotlin.math.sin(ang)), strokeWidth = 1.2.dp.toPx())
+            }
+            // Rotating conic ring
+            rotate(spin) {
+                drawCircle(
+                    Brush.sweepGradient(listOf(Color.Transparent, tint2.copy(alpha = .9f), tint, Color.Transparent)),
+                    radius = ringR, style = Stroke(if (working) 5.dp.toPx() else 4.dp.toPx(), cap = StrokeCap.Round),
                 )
-            } else if (connected) {
-                drawCircle(tint.copy(alpha = .85f), radius = ringR, style = Stroke(3.dp.toPx()))
+            }
+            if (connected) drawCircle(tint.copy(alpha = .9f), radius = ringR, style = Stroke(2.dp.toPx()))
+            // Orbiting sparks while connecting
+            if (working) for (k in 0..2) {
+                val ang = Math.toRadians((spin * 1.6 + k * 120).toDouble()).toFloat()
+                val pos = Offset(center.x + ringR * kotlin.math.cos(ang), center.y + ringR * kotlin.math.sin(ang))
+                drawCircle(Brush.radialGradient(listOf(Color.White, tint2.copy(alpha = .0f)), center = pos, radius = 9.dp.toPx()), radius = 9.dp.toPx(), center = pos)
             }
         }
-        val inner = size * .62f
+        val inner = size * .56f
         Box(
             Modifier.size(inner).clip(CircleShape)
                 .background(
                     if (connected) Brush.linearGradient(listOf(p.success, p.accent2))
+                    else if (working) Brush.linearGradient(listOf(p.accent, p.accent2))
                     else Brush.linearGradient(listOf(p.surfaceStrong, p.surface))
                 )
-                .border(1.dp, if (connected) Color.White.copy(alpha = .25f) else p.border, CircleShape)
+                .drawBehind {
+                    // glassy highlight
+                    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = if (connected || working) .38f else .16f), Color.Transparent),
+                        center = Offset(this.size.width * .32f, this.size.height * .26f), radius = this.size.width * .55f))
+                }
+                .border(1.dp, if (connected || working) Color.White.copy(alpha = .3f) else p.border, CircleShape)
                 .clickable(interaction, indication = null, enabled = enabled) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress); onClick()
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, tint = if (connected) Color(0xFF06231A) else if (enabled || waiting) tint else p.inkFaint, modifier = Modifier.size(inner * .38f))
+            Icon(icon, null, tint = if (connected) Color(0xFF06231A) else if (working) Color.White else if (enabled || waiting) tint else p.inkFaint, modifier = Modifier.size(inner * .40f))
         }
     }
 }

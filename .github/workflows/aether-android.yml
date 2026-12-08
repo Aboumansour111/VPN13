@@ -173,7 +173,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK=client/app/build/outputs/apk/release/app-release.apk
+          APK=client/app/build/outputs/apk/release/app-universal-release.apk
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort | tail -n1)"
           "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/certs.txt"
           if grep -qi "CN=Android Debug" "$RUNNER_TEMP/certs.txt"; then
@@ -182,11 +182,23 @@ jobs:
           for abi in armeabi-v7a arm64-v8a x86_64; do
             unzip -l "$APK" | grep -E "lib/$abi/(libaether|libpsiphon-tunnel-core|libgojni|libwg-go)\\.so"
           done
+          ls -l client/app/build/outputs/apk/release/*.apk
+          for f in client/app/build/outputs/apk/release/app-*-release.apk; do
+            "$APKSIGNER" verify "$f"
+          done
+
+      - name: Upload ARM64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VPN13-arm64
+          path: client/app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: VPN13-Universal
-          path: client/app/build/outputs/apk/release/app-release.apk
+          path: client/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 7
