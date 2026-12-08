@@ -79,6 +79,16 @@ object AetherProcessManager {
         val psiphon = option("psiphon", "off")
         val psiphonMode = option("psiphon_mode", "auto")
         val region = query["region"]?.takeIf { it.isNotBlank() }
+        // Options PattNG honours and VPN13 used to drop. Without --masque-sni the core falls back to
+        // its default server name, which some operators block; a link's sni=chatgpt.com never reached it.
+        val sni = query["sni"]?.trim()?.removeSuffix(".")?.takeIf { it.matches(Regex("^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$")) && !it.matches(Regex("^[0-9.]+$")) }
+        val noize = query["noize"]?.trim()?.takeIf { it.isNotEmpty() && it != "auto" && it.matches(Regex("^[a-z0-9_-]+$")) }
+        val fragment = query["fragment"] == "1"
+        fun range(name: String) = query[name]?.trim()?.takeIf { it.matches(Regex("^[0-9]+(-[0-9]+)?$")) }
+        val ech = query["ech"] == "1"
+        val dns = query["dns"]?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("-") }
+        val exitLoc = query["exit_loc"]?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("-") }
+        val fingerprint = com.vpn13.vpn13_client.engine.AetherFingerprint.fromString(query["fingerprint"])
 
         require(protocol in setOf("masque", "wg", "gool", "mim")) {
             "پروتکل Aether پشتیبانی نمی‌شود: $protocol"
@@ -136,15 +146,31 @@ object AetherProcessManager {
             "--ip", ip,
             peerOption, "$peerHost:$port",
             "--quick-reconnect",
-            // The upstream default is 10s. Five seconds keeps the data-plane
-            // validation in place while avoiding an unnecessarily long first handshake.
-            "--validate-secs", "5",
+            // Leave --validate-secs at the core's default (10 s) like PattNG: 5 s made
+            // slow mobile operators fail validation and loop on reconnect.
             "--log-level", "info",
         )
+        val overMasque = protocol in setOf("masque", "gool", "mim")
+        val masqueH2 = overMasque && transport == "h2"
+        if (noize != null && !masqueH2) args += listOf("--noize", noize)
+        dns?.let { args += listOf("--dns", it) }
+        exitLoc?.let { args += listOf("--exit-loc", it) }
+        if (overMasque) args += listOf("--masque-sni", sni ?: "www.cloudflare.com")
+        if (masqueH2 && fragment) {
+            args += "--fragment"
+            range("fragment_size")?.let { args += listOf("--fragment-size", it) }
+            range("fragment_delay")?.let { args += listOf("--fragment-delay", it) }
+        }
+        if (overMasque && ech) {
+            args += listOf("--ech", "auto",
+                "--ech-dns", query["ech_dns"]?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("-") } ?: "udp://1.1.1.1",
+                "--ech-domain", query["ech_domain"]?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("-") } ?: "cloudflare-ech.com")
+        }
+        if (overMasque) args += fingerprint.arguments
         // A one-shot latency probe runs Aether directly, without the Xray
         // upstream listener that is only available during a normal VPN session.
         if (!pingOnly) args += listOf("--upstream", "socks5://127.0.0.1:$UPSTREAM_PORT")
-        if ((protocol in setOf("masque", "gool", "mim")) && transport == "h2") args += "--h2"
+        if (masqueH2) args += "--h2"
         if (isMim) {
             args.remove("--peer")
             args.remove("$peerHost:$port")
