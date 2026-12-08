@@ -244,7 +244,7 @@ private fun HomeScreen(vm: MainViewModel, s: UiState, openSettings: () -> Unit, 
             IconButton(vm::toggleDark) { Icon(if (s.dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode, "تغییر تم", tint = p.accent) }
             FlagBadge()
         }
-        PullToRefreshBox(isRefreshing = false, onRefresh = vm::refreshServers, modifier = Modifier.weight(1f)) {
+        PullToRefreshBox(isRefreshing = s.refreshing, onRefresh = vm::refreshServers, modifier = Modifier.weight(1f)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(4.dp))
                 InscriptionBand()
@@ -411,8 +411,8 @@ private fun ServerSheet(vm: MainViewModel, s: UiState, onDismiss: () -> Unit) {
                     if (s.testingAll) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.Bolt, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp)); Text("تست همه")
                 }
-                FilledTonalButton(vm::refreshServers, Modifier.weight(1f), enabled = !s.loading) {
-                    Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("به‌روزرسانی فهرست")
+                FilledTonalButton(vm::refreshServers, Modifier.weight(1f), enabled = !s.loading && !s.refreshing) {
+                    if (s.refreshing) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("به‌روزرسانی فهرست")
                 }
             }
             Spacer(Modifier.height(10.dp))

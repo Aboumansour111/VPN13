@@ -57,7 +57,8 @@ object Keys {
 private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
 val http: OkHttpClient = OkHttpClient.Builder()
-    .connectTimeout(20, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
+    .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).callTimeout(40, TimeUnit.SECONDS)
+    .retryOnConnectionFailure(true)
     .build()
 
 class SettingsStore(private val context: Context) {

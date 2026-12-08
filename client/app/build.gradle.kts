@@ -54,6 +54,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // geoip/geosite come inside the Xray AAR but the app never copies them to filesDir
+    // (initCoreEnv reads from there), so they were ~7 MB of dead weight in the APK.
+    androidResources {
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!geoip.dat:!geosite.dat:!geoip-only-cn-private.dat"
+    }
+
     sourceSets {
         getByName("main") { jniLibs.srcDirs("src/main/jniLibs") }
     }
@@ -64,6 +70,7 @@ android {
 
         }
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        resources.excludes += listOf("/META-INF/*.version", "/META-INF/**/*.kotlin_builtins", "/kotlin/**", "DebugProbesKt.bin")
     }
 
     signingConfigs {
@@ -80,7 +87,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: shrinks the Kotlin/Compose code (was ~12 MB of dex) and unused resources.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (hasReleaseSigning) signingConfigs.getByName("stableRelease") else signingConfigs.getByName("debug")
         }
     }

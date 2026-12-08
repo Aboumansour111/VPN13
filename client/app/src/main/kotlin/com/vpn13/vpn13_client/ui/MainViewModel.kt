@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 
 enum class Gate { Checking, Login, Home }
@@ -38,6 +40,7 @@ data class UiState(
     val servers: List<ServerItem> = emptyList(),
     val selectedId: Int? = null,
     val loading: Boolean = true,
+    val refreshing: Boolean = false,
     val busy: Boolean = false,
     val listError: String? = null,
     val connectionError: String? = null,
@@ -215,38 +218,67 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(servers = list, selectedId = id, loading = false) }
     }
 
-    fun refreshServers() { viewModelScope.launch { loadServers(force = true) } }
+    private val serversLock = Mutex()
 
-    private suspend fun loadServers(force: Boolean = false) {
+    fun refreshServers() {
+        if (_state.value.refreshing) return
+        viewModelScope.launch { loadServers(force = true) }
+    }
+
+    /** One load at a time: startup, the hourly timer and the user's refresh used to race each other. */
+    private suspend fun loadServers(force: Boolean = false) = serversLock.withLock {
         val p = settings.prefs()
         val cached = p[Keys.serversCache]?.let { runCatching { repo.parse(it) }.getOrNull() }
         val cachedAt = p[Keys.serversFetchedAt]
         if (!force && cached != null) {
             showServers(cached)
             if (cachedAt != null && System.currentTimeMillis() - cachedAt < SERVERS_REFRESH_MS) {
-                _state.update { it.copy(listError = null) }; return
-            }
-        } else _state.update { it.copy(loading = cached == null, listError = null) }
-        try {
-            val body = repo.fetch(force)
-            settings.set(Keys.serversCache, body)
-            settings.set(Keys.serversFetchedAt, System.currentTimeMillis())
-            showServers(repo.parse(body))
-            _state.update { it.copy(listError = null) }
-            if (force) message("سرورها به‌روز شدند")
-        } catch (e: Exception) {
-            if (cached == null && _state.value.servers.isEmpty()) {
-                // Last resort: the list bundled with the APK.
-                repo.bundled()?.takeIf { it.isNotEmpty() }?.let { showServers(it) }
-            }
-            _state.update {
-                it.copy(
-                    loading = false,
-                    listError = if (cached != null || it.servers.isNotEmpty()) "به‌روزرسانی سرورها انجام نشد؛ فهرست ذخیره‌شده نمایش داده می‌شود.\n$e"
-                    else "دریافت فهرست سرورها ناموفق بود. اتصال اینترنت را بررسی کنید.\n$e",
-                )
+                _state.update { it.copy(listError = null) }; return@withLock
             }
         }
+        _state.update { it.copy(loading = cached == null && it.servers.isEmpty(), refreshing = force, listError = null) }
+        try {
+            val body = fetchWithRetry(force)
+            val list = repo.parse(body)
+            if (list.isEmpty()) throw java.io.IOException("empty list")
+            settings.set(Keys.serversCache, body)
+            settings.set(Keys.serversFetchedAt, System.currentTimeMillis())
+            val before = _state.value.servers.size
+            showServers(list)
+            _state.update { it.copy(listError = null, refreshing = false) }
+            if (force) message(if (list.size == before) "فهرست به‌روز است · ${list.size} سرور" else "سرورها به‌روز شدند · ${list.size} سرور")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loading = false, refreshing = false) }; throw e
+        } catch (e: Exception) {
+            if (_state.value.servers.isEmpty()) {
+                (cached ?: repo.bundled())?.takeIf { it.isNotEmpty() }?.let { showServers(it) }
+            }
+            val reason = friendlyNetError(e)
+            _state.update {
+                it.copy(
+                    loading = false, refreshing = false,
+                    listError = if (it.servers.isNotEmpty()) "به‌روزرسانی انجام نشد ($reason)؛ فهرست ذخیره‌شده نمایش داده می‌شود."
+                    else "دریافت فهرست سرورها ناموفق بود ($reason).",
+                )
+            }
+            if (force) message("به‌روزرسانی ناموفق: $reason")
+        }
+    }
+
+    private suspend fun fetchWithRetry(force: Boolean): String = try {
+        repo.fetch(force)
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (first: Exception) {
+        delay(1500)
+        repo.fetch(true)
+    }
+
+    private fun friendlyNetError(e: Exception): String = when (e) {
+        is java.net.SocketTimeoutException, is java.io.InterruptedIOException -> "پاسخ سرور دیر رسید"
+        is java.net.UnknownHostException -> "اینترنت در دسترس نیست"
+        is javax.net.ssl.SSLException -> "خطای اتصال امن"
+        is kotlinx.serialization.SerializationException -> "فایل سرورها نامعتبر است"
+        else -> e.message?.takeIf { it.startsWith("HTTP") } ?: "خطای شبکه"
     }
 
     fun onPowerTap() {
