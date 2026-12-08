@@ -81,7 +81,12 @@ object AetherProcessManager {
         val region = query["region"]?.takeIf { it.isNotBlank() }
         // Options PattNG honours and VPN13 used to drop. Without --masque-sni the core falls back to
         // its default server name, which some operators block; a link's sni=chatgpt.com never reached it.
-        val sni = query["sni"]?.trim()?.removeSuffix(".")?.takeIf { it.matches(Regex("^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$")) && !it.matches(Regex("^[0-9.]+$")) }
+        // Any server name the user writes is passed through as-is (only whitespace, a leading dash and
+        // IP literals, which TLS cannot carry as SNI, are refused).
+        val sni = query["sni"]?.trim()?.removeSuffix(".")?.takeIf {
+            it.isNotEmpty() && it.length <= 253 && !it.startsWith("-") && it.none(Char::isWhitespace) &&
+                !it.matches(Regex("^[0-9.]+$")) && !it.contains(':')
+        }
         val noize = query["noize"]?.trim()?.takeIf { it.isNotEmpty() && it != "auto" && it.matches(Regex("^[a-z0-9_-]+$")) }
         val fragment = query["fragment"] == "1"
         fun range(name: String) = query[name]?.trim()?.takeIf { it.matches(Regex("^[0-9]+(-[0-9]+)?$")) }
