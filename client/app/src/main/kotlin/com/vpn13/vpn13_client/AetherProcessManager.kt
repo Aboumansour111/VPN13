@@ -48,6 +48,10 @@ object AetherProcessManager {
         // new process has actually been spawned.
         stopProcess()
         sessionActive = false
+        // A previous session can leave Aether's Psiphon child (or Aether itself) orphaned:
+        // Process.destroy() only signals the direct child. Those strays keep ports
+        // 1819/1820/10808 bound, so the next start silently hangs until the app is killed.
+        killStrays(context)
         require(Build.VERSION.SDK_INT >= 29) { "هسته Aether به اندروید ۱۰ یا بالاتر نیاز دارد." }
         val uri = Uri.parse(source)
         require(uri.scheme.equals("aether", ignoreCase = true)) { "لینک Aether معتبر نیست." }
@@ -315,8 +319,9 @@ object AetherProcessManager {
 
     /** Stops the child process without changing who owns the current session. */
     private fun stopProcess() {
-        val current = process ?: return
+        val current = process ?: run { killStrays(null); return }
         process = null
+        val tree = descendantsOf(pidOf(current))
         try {
             current.destroy()
             if (!current.waitFor(3, TimeUnit.SECONDS)) {
@@ -327,13 +332,83 @@ object AetherProcessManager {
             Log.w(TAG, "Could not stop Aether cleanly", error)
             try { current.destroyForcibly() } catch (_: Exception) {}
         }
+        killPids(tree)
+        killStrays(null)
     }
+
+    @Volatile private var nativeDirPath: String? = null
+
+    /** Best-effort pid of a child Process (Android's ProcessImpl keeps it in a private field). */
+    private fun pidOf(p: Process): Int {
+        try {
+            val f = p.javaClass.getDeclaredField("pid"); f.isAccessible = true
+            return (f.get(p) as Number).toInt()
+        } catch (_: Throwable) {}
+        return Regex("pid=(\\d+)").find(p.toString())?.groupValues?.get(1)?.toIntOrNull() ?: -1
+    }
+
+    private fun procEntries(): List<Pair<Int, Int>> = (File("/proc").listFiles() ?: emptyArray())
+        .mapNotNull { dir ->
+            val pid = dir.name.toIntOrNull() ?: return@mapNotNull null
+            try {
+                val stat = File(dir, "stat").readText()
+                val ppid = stat.substring(stat.lastIndexOf(')') + 2).split(' ')[1].toInt()
+                pid to ppid
+            } catch (_: Exception) { null }
+        }
+
+    private fun descendantsOf(root: Int): List<Int> {
+        if (root <= 0) return emptyList()
+        val entries = procEntries()
+        val out = mutableListOf<Int>()
+        var frontier = listOf(root)
+        while (frontier.isNotEmpty()) {
+            val next = entries.filter { it.second in frontier }.map { it.first }.filter { it !in out }
+            out += next; frontier = next
+        }
+        return out
+    }
+
+    private fun killPids(pids: List<Int>) {
+        val me = android.os.Process.myPid()
+        pids.filter { it > 0 && it != me }.forEach { pid ->
+            try { android.os.Process.killProcess(pid) } catch (_: Throwable) {}
+        }
+    }
+
+    /** Kills every leftover Aether/Psiphon process of this app (same uid; others are invisible). */
+    private fun killStrays(context: Context?) {
+        context?.let { nativeDirPath = it.applicationInfo.nativeLibraryDir }
+        val me = android.os.Process.myPid()
+        val owned = process?.let { listOf(pidOf(it)) + descendantsOf(pidOf(it)) }.orEmpty()
+        val strays = (File("/proc").listFiles() ?: emptyArray()).mapNotNull { dir ->
+            val pid = dir.name.toIntOrNull() ?: return@mapNotNull null
+            if (pid == me || pid in owned) return@mapNotNull null
+            val cmd = try { File(dir, "cmdline").readText().substringBefore('\u0000') } catch (_: Exception) { return@mapNotNull null }
+            val matches = cmd.endsWith("/$CORE_BINARY") || cmd.endsWith("/$PSIPHON_BINARY") ||
+                cmd == CORE_BINARY || cmd == PSIPHON_BINARY ||
+                (nativeDirPath != null && cmd.startsWith(nativeDirPath!!) && (cmd.contains("aether") || cmd.contains("psiphon")))
+            if (matches) pid else null
+        }
+        if (strays.isEmpty()) return
+        Log.w(TAG, "Killing ${strays.size} stray Aether/Psiphon process(es): $strays")
+        killPids(strays)
+        // Give the kernel a moment to release their listening ports.
+        val until = SystemClock.elapsedRealtime() + 2_000
+        while (SystemClock.elapsedRealtime() < until &&
+            (answersSocks(SOCKS_PORT) || portBusy(CORE_PORT) || portBusy(UPSTREAM_PORT))) Thread.sleep(100)
+    }
+
+    private fun portBusy(port: Int): Boolean = try {
+        Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 150); true }
+    } catch (_: Exception) { false }
 
     /** Cancels an in-progress Aether startup without blocking the service command thread. */
     fun cancelStart() {
         sessionActive = false
         val current = process ?: return
         process = null
+        val tree = descendantsOf(pidOf(current))
         try { current.destroy() } catch (_: Exception) {}
         thread(name = "vpn13-aether-cancel", isDaemon = true) {
             try {
@@ -341,6 +416,7 @@ object AetherProcessManager {
             } catch (_: Exception) {
                 try { current.destroyForcibly() } catch (_: Exception) {}
             }
+            killPids(tree)
         }
     }
 

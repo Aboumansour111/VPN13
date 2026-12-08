@@ -64,9 +64,12 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
                 operationGeneration.incrementAndGet()
                 AetherProcessManager.cancelStart()
                 publish("disconnecting", "در حال قطع کامل اتصال")
+                val stopGeneration = operationGeneration.get()
                 stopWorker.execute {
                     stopCoreAndTunnel()
                     mainHandler.post {
+                        // A new connect arrived meanwhile: don't strip its foreground state.
+                        if (operationGeneration.get() != stopGeneration) return@post
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                             stopForeground(STOP_FOREGROUND_REMOVE)
                         } else {
@@ -111,7 +114,8 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
         android.util.Log.i("VPN13-Startup", "TIMING connection_start aether=${!aetherLink.isNullOrBlank()} amneziawg=${!amneziaConfig.isNullOrBlank()}")
         try {
             // Always start from a clean engine state; no retained Aether/Psiphon standby.
-            stopCoreAndTunnel()
+            // Quiet: publishing "disconnected" here would flip the UI out of Connecting.
+            stopCoreAndTunnel(quiet = true)
             ensureCurrentOperation(generation)
             if (!amneziaConfig.isNullOrBlank()) {
                 startAmneziaWireGuard(amneziaConfig, dnsAddress, excludedApps, generation, startupAt)
@@ -372,7 +376,8 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
     }
 
     /** Fully tears down Xray, the TUN interface, Aether and chained Psiphon. */
-    private fun stopCoreAndTunnel() {
+    @Synchronized
+    private fun stopCoreAndTunnel(quiet: Boolean = false) {
         stopStatsPolling()
         try {
             synchronized(amneziaLock) {
@@ -400,7 +405,7 @@ class XrayVpnService : VpnService(), CoreCallbackHandler {
             currentDownloadSpeed = 0L
             currentUploadTotal = 0L
             currentDownloadTotal = 0L
-            publish("disconnected", "اتصال به‌طور کامل قطع شد")
+            if (!quiet) publish("disconnected", "اتصال به‌طور کامل قطع شد")
             DiagnosticsStore.record(applicationContext, "disconnect_complete", "xray_stopped=true tun_closed=true aether_stopped=true")
         }
     }
