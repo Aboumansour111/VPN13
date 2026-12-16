@@ -81,7 +81,7 @@ fun AmbientBackground(connected: Boolean, content: @Composable BoxScope.() -> Un
     val glowC by animateColorAsState(if (connected) p.accent2.copy(alpha = .28f) else p.accent.copy(alpha = if (p.isDark) .22f else .16f), tween(1200), label = "glowC")
     val t = rememberInfiniteTransition(label = "aurora")
     val drift by t.animateFloat(0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
-    val twinkle by t.animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Reverse), label = "tw")
+    val twinkle by t.animateFloat(0f, 1f, infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Reverse), label = "tw")
     val stars = remember {
         val rnd = java.util.Random(13)
         List(46) { floatArrayOf(rnd.nextFloat(), rnd.nextFloat() * .62f, .6f + rnd.nextFloat() * 1.4f, rnd.nextFloat()) }
@@ -90,6 +90,7 @@ fun AmbientBackground(connected: Boolean, content: @Composable BoxScope.() -> Un
         Modifier
             .fillMaxSize()
             .background(p.bg)
+            .background(Brush.verticalGradient(listOf(p.bgGlowA.copy(alpha = if (p.isDark) .28f else .35f), Color.Transparent, p.bgGlowB.copy(alpha = if (p.isDark) .22f else .30f))))
             .drawBehind {
                 val w = size.width; val h = size.height
                 val dx = (drift - .5f) * w * .18f
@@ -126,7 +127,14 @@ fun GlassCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, radi
         modifier
             .clip(shape)
             .background(fill ?: p.surface)
-            .border(1.dp, borderColor ?: p.border, shape)
+            // Soft top sheen + light-catching edge: glass reads brighter at the top.
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (p.isDark) .045f else .35f), Color.Transparent)))
+            .border(
+                1.dp,
+                if (borderColor != null) Brush.linearGradient(listOf(borderColor, borderColor))
+                else Brush.verticalGradient(listOf(Color.White.copy(alpha = if (p.isDark) .20f else .85f), p.border)),
+                shape,
+            )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
         content = content,

@@ -176,6 +176,11 @@ object AetherProcessManager {
                 "--ech-domain", query["ech_domain"]?.trim()?.takeIf { it.isNotEmpty() && !it.startsWith("-") } ?: "cloudflare-ech.com")
         }
         if (overMasque) args += fingerprint.arguments
+        // What the core sends ahead of every HTTP/3 handshake (PattNG's --opener). Some operators cut an unknown UDP
+        // flow after a few packets but let one through that starts like a call (STUN). MASQUE over HTTP/2 makes no
+        // HTTP/3 handshake, so the option only applies to h3/auto; "auto" is the core's own default and needs no flag.
+        val opener = query["opener"]?.trim()?.lowercase()?.takeIf { it in setOf("stun", "quic-v2", "off") }
+        if (overMasque && !masqueH2 && opener != null) args += listOf("--opener", opener)
         // A one-shot latency probe runs Aether directly, without the Xray
         // upstream listener that is only available during a normal VPN session.
         if (!pingOnly) args += listOf("--upstream", "socks5://127.0.0.1:$UPSTREAM_PORT")

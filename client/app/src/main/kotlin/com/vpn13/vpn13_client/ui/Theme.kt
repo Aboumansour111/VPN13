@@ -47,10 +47,10 @@ data class Palette(
 
 val DarkPalette = Palette(
     isDark = true,
-    bg = Color(0xFF0A0D14), bgGlowA = Color(0xFF1C2350), bgGlowB = Color(0xFF0E3A3F),
+    bg = Color(0xFF080B14), bgGlowA = Color(0xFF2A2366), bgGlowB = Color(0xFF0B4048),
     surface = Color(0x14FFFFFF), surfaceStrong = Color(0x22FFFFFF), border = Color(0x1FFFFFFF),
     ink = Color(0xFFF2F4FA), inkMuted = Color(0xFFA3AABD), inkFaint = Color(0xFF6B7287),
-    accent = Color(0xFF7C8CFF), accent2 = Color(0xFF3DDCCB), success = Color(0xFF34E5A5),
+    accent = Color(0xFF8A7DFF), accent2 = Color(0xFF38E1D0), success = Color(0xFF3BEAAA),
     warning = Color(0xFFF5B454), danger = Color(0xFFFF7A7A),
     inscription = Color(0xFFE8BC63), inscriptionFill = Color(0x12F4E7CF),
     download = Color(0xFF3DDCCB), upload = Color(0xFF8E9BFF),
