@@ -105,13 +105,29 @@ class SettingsStore(private val context: Context) {
 
 /** Encrypted access-code storage (replaces flutter_secure_storage). */
 class AccessStore(private val context: Context) {
-    private val prefs by lazy {
-        EncryptedSharedPreferences.create(
-            context, "vpn13_secure",
-            MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
+    private val prefs: android.content.SharedPreferences by lazy { openPrefs() }
+
+    private fun createEncrypted(): android.content.SharedPreferences = EncryptedSharedPreferences.create(
+        context, "vpn13_secure",
+        MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+    ).also { it.getString(KEY_USER, null) } // touch once so a broken keyset fails here
+
+    /**
+     * On some phones (restored backup, Keystore glitches) the encrypted file can't be opened.
+     * Reset it once; if Keystore is still unusable, fall back to app-private plain prefs.
+     */
+    private fun openPrefs(): android.content.SharedPreferences = try {
+        createEncrypted()
+    } catch (_: Throwable) {
+        try {
+            context.deleteSharedPreferences("vpn13_secure")
+            runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS) }
+            createEncrypted()
+        } catch (_: Throwable) {
+            context.getSharedPreferences("vpn13_secure_plain", Context.MODE_PRIVATE)
+        }
     }
 
     fun read(): String? = prefs.getString(KEY, null) ?: migrateFlutterSecureStorage()?.also { write(it) }
@@ -122,8 +138,9 @@ class AccessStore(private val context: Context) {
     fun username(): String? = prefs.getString(KEY_USER, null)
     fun password(): String? = prefs.getString(KEY_PASS, null)
     fun token(): String? = prefs.getString(KEY_TOKEN, null)
-    fun saveLogin(user: String, pass: String, token: String) =
+    fun saveLogin(user: String, pass: String, token: String) {
         prefs.edit().putString(KEY_USER, user).putString(KEY_PASS, pass).putString(KEY_TOKEN, token).remove(KEY).apply()
+    }
 
     private fun deviceId(): String =
         (android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "").take(64)

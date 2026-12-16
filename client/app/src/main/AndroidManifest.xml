@@ -10,6 +10,8 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
         android:theme="@style/Theme.Vpn13">
         <provider
             android:name="androidx.core.content.FileProvider"

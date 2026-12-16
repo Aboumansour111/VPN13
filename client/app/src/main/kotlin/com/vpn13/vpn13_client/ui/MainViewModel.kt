@@ -168,21 +168,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun login(username: String, password: String): String? {
         val user = username.trim().lowercase()
         if (user.isEmpty() || password.isEmpty()) return reasonText("empty")
-        return try {
-            val r = access.login(user, password)
-            if (!r.valid) reasonText(r.reason)
-            else {
-                access.saveLogin(user, password, r.token!!)
-                settings.set(Keys.accessCheckedAt, System.currentTimeMillis())
-                _state.update { it.copy(gate = Gate.Home, gateMessage = null) }
-                if (homeStarted) viewModelScope.launch { loadServers(force = true) } else startHome()
-                null
-            }
+        val r = try {
+            access.login(user, password)
         } catch (e: java.io.InterruptedIOException) {
-            "پاسخ سرور دریافت نشد؛ اتصال اینترنت را بررسی کنید."
-        } catch (_: Exception) {
-            "ارتباط با سرور برقرار نشد؛ اینترنت را بررسی و دوباره تلاش کنید."
+            return "پاسخ سرور دریافت نشد؛ اتصال اینترنت را بررسی کنید."
+        } catch (e: Exception) {
+            return "ارتباط با سرور برقرار نشد؛ اینترنت را بررسی و دوباره تلاش کنید. (${e.javaClass.simpleName})"
         }
+        if (!r.valid) return reasonText(r.reason)
+        // Server accepted the login. Local storage problems must not look like a network error
+        // or block the user: keep going even if saving fails (they'll just log in again next time).
+        runCatching { access.saveLogin(user, password, r.token!!) }
+        runCatching { settings.set(Keys.accessCheckedAt, System.currentTimeMillis()) }
+        _state.update { it.copy(gate = Gate.Home, gateMessage = null) }
+        if (homeStarted) viewModelScope.launch { loadServers(force = true) } else startHome()
+        return null
     }
 
     fun toggleDark() {
