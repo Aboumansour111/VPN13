@@ -154,6 +154,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(gate = Gate.Login, gateMessage = reasonText(reason)) }
     }
 
+    /** User-initiated sign out: drop saved login, stop the tunnel, back to the login card. */
+    fun logout() {
+        if (_state.value.connected) disconnect()
+        access.delete()
+        viewModelScope.launch { settings.remove(Keys.accessCheckedAt) }
+        _state.update { it.copy(gate = Gate.Login, gateMessage = "از حساب کاربری خارج شدید.") }
+    }
+
+    fun currentUsername(): String = access.username().orEmpty()
+
     /** Returns null on success, otherwise the error text shown on the login card. */
     suspend fun login(username: String, password: String): String? {
         val user = username.trim().lowercase()

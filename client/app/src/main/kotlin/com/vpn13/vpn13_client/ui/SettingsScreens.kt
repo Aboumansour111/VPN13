@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -91,6 +92,7 @@ fun SettingsScreen(vm: MainViewModel, s: UiState, onBack: () -> Unit, openDiagno
     var dnsDraft by rememberSaveable(s.dnsAddress) { mutableStateOf(s.dnsAddress) }
     var dnsMessage by remember { mutableStateOf<String?>(null) }
     var appsDialog by remember { mutableStateOf(false) }
+    var logoutDialog by remember { mutableStateOf(false) }
     var coreVersion by remember { mutableStateOf("…") }
     LaunchedEffect(Unit) { coreVersion = withContext(Dispatchers.IO) { VpnEngine.coreVersion() } }
     val presets = listOf("Cloudflare" to "1.1.1.1", "Google" to "8.8.8.8", "Quad9" to "9.9.9.9")
@@ -159,6 +161,16 @@ fun SettingsScreen(vm: MainViewModel, s: UiState, onBack: () -> Unit, openDiagno
                 Icon(Icons.Rounded.IosShare, null); Spacer(Modifier.width(8.dp)); Text("ارسال گزارش عیب‌یابی")
             }
 
+            SectionLabel("حساب کاربری")
+            val userName = remember { vm.currentUsername() }
+            SettingsCard(Icons.Rounded.AccountCircle, p.accent, if (userName.isNotEmpty()) userName else "حساب کاربری",
+                "برای ورود با حساب دیگر یا روی گوشی دیگر، اول خارج شوید.")
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton({ logoutDialog = true }, Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                Icon(Icons.AutoMirrored.Rounded.Logout, null); Spacer(Modifier.width(8.dp)); Text("خروج از حساب کاربری")
+            }
+
             SectionLabel("درباره")
             GlassCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -174,6 +186,16 @@ fun SettingsScreen(vm: MainViewModel, s: UiState, onBack: () -> Unit, openDiagno
                 Text("برای اعمال DNS و فهرست استثناها، اتصال فعلی را قطع و دوباره وصل کنید.", color = p.inkFaint, fontSize = 11.5.sp)
             }
         }
+    }
+
+    if (logoutDialog) {
+        AlertDialog(
+            onDismissRequest = { logoutDialog = false },
+            title = { Text("خروج از حساب") },
+            text = { Text("اتصال قطع می‌شود و برای استفاده دوباره باید نام کاربری و رمز را وارد کنید.") },
+            confirmButton = { TextButton({ logoutDialog = false; vm.logout() }) { Text("خروج", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton({ logoutDialog = false }) { Text("لغو") } },
+        )
     }
 
     if (appsDialog) {
