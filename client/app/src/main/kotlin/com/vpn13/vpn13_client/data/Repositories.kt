@@ -116,7 +116,51 @@ class AccessStore(private val context: Context) {
 
     fun read(): String? = prefs.getString(KEY, null) ?: migrateFlutterSecureStorage()?.also { write(it) }
     fun write(code: String) = prefs.edit().putString(KEY, code).apply()
-    fun delete() = prefs.edit().remove(KEY).apply()
+    fun delete() = prefs.edit().remove(KEY).remove(KEY_USER).remove(KEY_PASS).remove(KEY_TOKEN).apply()
+
+    // ── ورود با نام کاربری و رمز ──
+    fun username(): String? = prefs.getString(KEY_USER, null)
+    fun password(): String? = prefs.getString(KEY_PASS, null)
+    fun token(): String? = prefs.getString(KEY_TOKEN, null)
+    fun saveLogin(user: String, pass: String, token: String) =
+        prefs.edit().putString(KEY_USER, user).putString(KEY_PASS, pass).putString(KEY_TOKEN, token).remove(KEY).apply()
+
+    private fun deviceId(): String =
+        (android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "").take(64)
+
+    /** POST {action: login, username, password, device}; returns token or a reason code from the script. */
+    suspend fun login(user: String, pass: String): LoginResult = withContext(Dispatchers.IO) {
+        val payload = kotlinx.serialization.json.buildJsonObject {
+            put("action", kotlinx.serialization.json.JsonPrimitive("login"))
+            put("username", kotlinx.serialization.json.JsonPrimitive(user))
+            put("password", kotlinx.serialization.json.JsonPrimitive(pass))
+            put("device", kotlinx.serialization.json.JsonPrimitive(deviceId()))
+        }.toString().toRequestBody("application/json; charset=UTF-8".toMediaType())
+        val obj = postScript(payload)
+        val success = (obj["success"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        if (success != "true") error("Invalid login response")
+        val valid = (obj["valid"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+        val token = (obj["token"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val reason = (obj["reason"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+        if (valid && !token.isNullOrEmpty()) LoginResult(true, token, "") else LoginResult(false, null, reason.ifEmpty { "wrong" })
+    }
+
+    private fun postScript(body: okhttp3.RequestBody): kotlinx.serialization.json.JsonObject {
+        val noRedirect = http.newBuilder().followRedirects(false).followSslRedirects(false).build()
+        val post = Request.Builder().url(AppConfig.serversJsonUrl).post(body).header("Accept", "application/json").build()
+        var response = noRedirect.newCall(post).execute()
+        if (response.code in setOf(301, 302, 303, 307, 308)) {
+            val location = response.header("Location")
+            response.close()
+            if (location.isNullOrEmpty()) error("Redirect did not include a Location header")
+            val target = post.url.resolve(location) ?: error("Invalid redirect")
+            response = http.newCall(Request.Builder().url(target).get().build()).execute()
+        }
+        return response.use { r ->
+            if (r.code != 200) error("Server returned HTTP ${r.code}")
+            json.parseToJsonElement(r.body?.string().orEmpty()) as? kotlinx.serialization.json.JsonObject ?: error("Invalid response")
+        }
+    }
 
     /** Best-effort read of the flutter_secure_storage v9 default (RSA-wrapped AES/CBC) entry. */
     private fun migrateFlutterSecureStorage(): String? = try {
@@ -164,8 +208,18 @@ class AccessStore(private val context: Context) {
         }
     }
 
-    companion object { const val KEY = "vpn13_access_code" }
+    companion object {
+        const val KEY = "vpn13_access_code"
+        const val KEY_USER = "vpn13_username"
+        const val KEY_PASS = "vpn13_password"
+        const val KEY_TOKEN = "vpn13_token"
+    }
 }
+
+data class LoginResult(val valid: Boolean, val token: String?, val reason: String)
+
+/** Thrown when the script refuses the server list because the user's access ended. */
+class AccessRevokedException(val reason: String) : Exception("access revoked: $reason")
 
 class ServerRepository(private val context: Context) {
     fun parse(raw: String): List<ServerItem> = json.decodeFromString<ServersDocument>(raw).servers
@@ -176,13 +230,17 @@ class ServerRepository(private val context: Context) {
 
     /** Same request as before: no-cache headers, optional cache-busting `_refresh`. */
     suspend fun fetch(force: Boolean): String = withContext(Dispatchers.IO) {
-        val base = AppConfig.serversJsonUrl
-        val url = if (force) "$base${if (base.contains('?')) "&" else "?"}_refresh=${System.nanoTime() / 1000}" else base
+        var url = AppConfig.serversJsonUrl
+        AccessStore(context).token()?.let { url += "${if (url.contains('?')) "&" else "?"}token=${java.net.URLEncoder.encode(it, "UTF-8")}" }
+        if (force) url += "${if (url.contains('?')) "&" else "?"}_refresh=${System.nanoTime() / 1000}"
         val request = Request.Builder().url(url)
             .header("Cache-Control", "no-cache, no-store, max-age=0").header("Pragma", "no-cache").get().build()
         http.newCall(request).execute().use { r ->
             if (r.code != 200) throw java.io.IOException("HTTP ${r.code}")
             val text = r.body?.string().orEmpty()
+            val obj = runCatching { json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject }.getOrNull()
+            if ((obj?.get("auth") as? kotlinx.serialization.json.JsonPrimitive)?.content == "false")
+                throw AccessRevokedException((obj["error"] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty())
             parse(text) // validate before caching
             text
         }

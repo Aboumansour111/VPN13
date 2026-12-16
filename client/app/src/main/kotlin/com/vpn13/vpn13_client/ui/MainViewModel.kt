@@ -7,6 +7,7 @@ import com.vpn13.vpn13_client.VpnStatus
 import com.vpn13.vpn13_client.core.InstalledApp
 import com.vpn13.vpn13_client.core.PermissionBroker
 import com.vpn13.vpn13_client.core.VpnEngine
+import com.vpn13.vpn13_client.data.AccessRevokedException
 import com.vpn13.vpn13_client.data.AccessStore
 import com.vpn13.vpn13_client.data.Keys
 import com.vpn13.vpn13_client.data.ServerItem
@@ -102,27 +103,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ───────────── Access gate ─────────────
 
+    private fun reasonText(reason: String): String = when (reason) {
+        "disabled" -> "حساب شما غیرفعال شده است."
+        "expired" -> "اعتبار حساب شما تمام شده است."
+        "device_limit" -> "این حساب روی دستگاه دیگری فعال است و سقف دستگاه پر شده."
+        "empty" -> "نام کاربری و رمز را وارد کنید."
+        else -> "نام کاربری یا رمز عبور اشتباه است."
+    }
+
     private suspend fun restoreAccess() {
         var authorized = false
         var msg: String? = null
         try {
-            val saved = access.read()
-            if (!saved.isNullOrEmpty()) {
+            val user = access.username()
+            val pass = access.password()
+            if (!user.isNullOrEmpty() && !pass.isNullOrEmpty()) {
                 val checkedAt = settings.prefs()[Keys.accessCheckedAt]
                 val now = System.currentTimeMillis()
-                if (checkedAt != null && now - checkedAt < ACCESS_INTERVAL_MS) {
+                if (checkedAt != null && now - checkedAt < ACCESS_INTERVAL_MS && !access.token().isNullOrEmpty()) {
                     authorized = true // reuse the local authorization for seven days
                 } else try {
-                    if (access.validate(saved)) {
+                    val r = access.login(user, pass)
+                    if (r.valid) {
+                        access.saveLogin(user, pass, r.token!!)
                         settings.set(Keys.accessCheckedAt, now); authorized = true
                     } else {
                         access.delete(); settings.remove(Keys.accessCheckedAt)
-                        msg = "کد ذخیره‌شده دیگر معتبر نیست؛ کد جدید را وارد کنید."
+                        msg = reasonText(r.reason)
                     }
                 } catch (_: Exception) {
                     authorized = true // network failure must not lock out a known user
-                    msg = "بررسی دوره‌ای کد به اینترنت دسترسی نداشت؛ از کد ذخیره‌شده استفاده شد."
+                    msg = "بررسی دوره‌ای حساب به اینترنت دسترسی نداشت؛ از ورود ذخیره‌شده استفاده شد."
                 }
+            } else if (!access.read().isNullOrEmpty()) {
+                access.delete(); settings.remove(Keys.accessCheckedAt)
+                msg = "ورود با کد قدیمی برداشته شد؛ با نام کاربری و رمز وارد شوید."
             }
         } catch (_: Exception) {
             msg = "بازیابی اطلاعات ورود انجام نشد؛ دوباره برنامه را باز کنید."
@@ -131,17 +146,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (authorized) startHome()
     }
 
+    /** Called when the script refuses the server list: the account was disabled or expired. */
+    private fun revokeAccess(reason: String) {
+        access.delete()
+        viewModelScope.launch { settings.remove(Keys.accessCheckedAt) }
+        if (_state.value.connected) disconnect()
+        _state.update { it.copy(gate = Gate.Login, gateMessage = reasonText(reason)) }
+    }
+
     /** Returns null on success, otherwise the error text shown on the login card. */
-    suspend fun login(code: String): String? {
-        val trimmed = code.trim()
-        if (trimmed.isEmpty()) return "کد ورود را وارد کنید."
+    suspend fun login(username: String, password: String): String? {
+        val user = username.trim().lowercase()
+        if (user.isEmpty() || password.isEmpty()) return reasonText("empty")
         return try {
-            if (!access.validate(trimmed)) "کد ورود صحیح نیست یا اعتبار آن پایان یافته است."
+            val r = access.login(user, password)
+            if (!r.valid) reasonText(r.reason)
             else {
-                access.write(trimmed)
+                access.saveLogin(user, password, r.token!!)
                 settings.set(Keys.accessCheckedAt, System.currentTimeMillis())
                 _state.update { it.copy(gate = Gate.Home, gateMessage = null) }
-                startHome()
+                if (homeStarted) viewModelScope.launch { loadServers(force = true) } else startHome()
                 null
             }
         } catch (e: java.io.InterruptedIOException) {
@@ -249,6 +273,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (force) message(if (list.size == before) "فهرست به‌روز است · ${list.size} سرور" else "سرورها به‌روز شدند · ${list.size} سرور")
         } catch (e: kotlinx.coroutines.CancellationException) {
             _state.update { it.copy(loading = false, refreshing = false) }; throw e
+        } catch (e: AccessRevokedException) {
+            _state.update { it.copy(loading = false, refreshing = false) }
+            revokeAccess(e.reason)
         } catch (e: Exception) {
             if (_state.value.servers.isEmpty()) {
                 (cached ?: repo.bundled())?.takeIf { it.isNotEmpty() }?.let { showServers(it) }
@@ -268,6 +295,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun fetchWithRetry(force: Boolean): String = try {
         repo.fetch(force)
     } catch (e: kotlinx.coroutines.CancellationException) { throw e
+    } catch (e: AccessRevokedException) { throw e
     } catch (first: Exception) {
         delay(1500)
         repo.fetch(true)

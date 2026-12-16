@@ -131,9 +131,10 @@ fun GradientButton(text: String, onClick: () -> Unit, enabled: Boolean = true, b
 fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
 
 @Composable
-private fun LoginScreen(initialMessage: String?, dark: Boolean, toggleDark: () -> Unit, onSubmit: suspend (String) -> String?) {
+private fun LoginScreen(initialMessage: String?, dark: Boolean, toggleDark: () -> Unit, onSubmit: suspend (String, String) -> String?) {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
+    var user by rememberSaveable { mutableStateOf("") }
     var code by rememberSaveable { mutableStateOf("") }
     var obscure by rememberSaveable { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -141,7 +142,7 @@ private fun LoginScreen(initialMessage: String?, dark: Boolean, toggleDark: () -
     fun submit() {
         if (busy) return
         busy = true; error = null
-        scope.launch { error = onSubmit(code); busy = false }
+        scope.launch { error = onSubmit(user, code); busy = false }
     }
     Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         Column(
@@ -157,14 +158,23 @@ private fun LoginScreen(initialMessage: String?, dark: Boolean, toggleDark: () -
             Spacer(Modifier.height(24.dp))
             GlassCard(Modifier.widthIn(max = 420.dp).fillMaxWidth(), radius = 28.dp, padding = 22.dp) {
                 Text("ورود به برنامه", color = p.ink, fontSize = 20.sp, fontWeight = FontWeight.Black, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                Text("برای ادامه، کد دسترسی خود را وارد کنید", color = p.inkMuted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                Text("برای ادامه، نام کاربری و رمز خود را وارد کنید", color = p.inkMuted, fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(18.dp))
                 OutlinedTextField(
+                    value = user, onValueChange = { user = it.trim() }, singleLine = true,
+                    label = { Text("نام کاربری") },
+                    leadingIcon = { Icon(Icons.Rounded.Person, null, tint = p.accent) },
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+                    textStyle = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, textDirection = TextDirection.Ltr, color = p.ink),
+                    shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
                     value = code, onValueChange = { code = it }, singleLine = true,
-                    label = { Text("کد ورود") },
+                    label = { Text("رمز عبور") },
                     leadingIcon = { Icon(Icons.Rounded.Key, null, tint = p.accent) },
                     trailingIcon = {
-                        IconButton({ obscure = !obscure }) { Icon(if (obscure) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (obscure) "نمایش کد" else "پنهان کردن کد") }
+                        IconButton({ obscure = !obscure }) { Icon(if (obscure) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (obscure) "نمایش رمز" else "پنهان کردن رمز") }
                     },
                     visualTransformation = if (obscure) PasswordVisualTransformation() else VisualTransformation.None,
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
